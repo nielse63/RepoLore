@@ -60,6 +60,8 @@ npm run test:e2e:coverage   # Playwright suite with a V8 coverage report (covera
 npm test                    # both suites, with coverage
 ```
 
+To work on a GitHub issue with Claude Code, run `/repolore-issue-fix #123` (a number or issue URL also works). It starts a new local branch from the latest `dev`, named for the issue's category and number (e.g. `feat/123`, `bug/123`, `docs/123`), before investigating.
+
 A GitHub personal access token is now required to resolve a repository from the home page (no scopes needed for public repos — see `.env.example`):
 
 ```
