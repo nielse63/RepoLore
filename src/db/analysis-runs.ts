@@ -140,10 +140,12 @@ export interface LatestRunIndexabilityRow extends LoreIndexabilityFacts {
 /**
  * Every repository's latest run (the one its page renders), projected to
  * just the facts `isIndexableLore` needs (plus the description `/explore`
- * and the home page's example Lores show), so `sitemap.ts` doesn't load each
- * run's full `result` JSONB. The Major Area count mirrors `majorAreasOf`.
- * A `'failed'` run has a null `result`, so its counts come back 0 rather
- * than null.
+ * and the home page's example Lores show). The facts are generated columns
+ * (migration 0006) that Postgres derives from `result`, so this must never
+ * select from `result` itself: that reads every superseded run's whole
+ * document on each request (GitHub issue #107). `major_area_count` mirrors
+ * `majorAreasOf`. A `'failed'` run has a null `result`, so its counts are 0
+ * rather than null.
  */
 export async function listLatestRunIndexabilityFacts(): Promise<
   LatestRunIndexabilityRow[]
@@ -161,11 +163,7 @@ export async function listLatestRunIndexabilityFacts(): Promise<
   }>(
     `SELECT DISTINCT ON (ar.repo_id)
        r.owner, r.name, ar.status, ar.created_at,
-       COALESCE(jsonb_array_length(ar.result->'entryPoints'), 0)::int AS entry_point_count,
-       (SELECT count(*) FROM jsonb_array_elements(COALESCE(ar.result->'structuralAreas', '[]'::jsonb)) area
-         WHERE area->>'name' <> '.')::int AS major_area_count,
-       COALESCE((ar.result->'snapshot'->'repository'->>'isPrivate')::boolean, false) AS is_private,
-       NULLIF(ar.result->'snapshot'->'repository'->>'description', '') AS description
+       ar.entry_point_count, ar.major_area_count, ar.is_private, ar.description
      FROM analysis_runs ar
      JOIN repos r ON r.id = ar.repo_id
      ORDER BY ar.repo_id, ar.created_at DESC`

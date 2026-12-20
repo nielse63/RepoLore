@@ -3,6 +3,7 @@ import {
   saveAnalysisRun,
   getAnalysisRunByKey,
   getLatestAnalysisRunForRepo,
+  listLatestRunIndexabilityFacts,
 } from "../analysis-runs";
 
 jest.mock("../client");
@@ -125,6 +126,74 @@ describe("getAnalysisRunByKey", () => {
 
     const result = await getAnalysisRunByKey(2, "sha123", "v1");
     expect(result).toBeNull();
+  });
+});
+
+describe("listLatestRunIndexabilityFacts", () => {
+  const createdAt = new Date("2026-01-01T00:00:00Z");
+
+  it("maps each repository's latest run to its indexability facts", async () => {
+    const query = jest.fn().mockResolvedValue({
+      rows: [
+        {
+          owner: "acme",
+          name: "widgets",
+          status: "completed",
+          created_at: createdAt,
+          entry_point_count: 3,
+          major_area_count: 7,
+          is_private: false,
+          description: "Widgets for everyone",
+        },
+        {
+          owner: "acme",
+          name: "broken",
+          status: "failed",
+          created_at: createdAt,
+          entry_point_count: 0,
+          major_area_count: 0,
+          is_private: false,
+          description: null,
+        },
+      ],
+    });
+    mockGetDbPool.mockReturnValue({ query } as never);
+
+    await expect(listLatestRunIndexabilityFacts()).resolves.toEqual([
+      {
+        owner: "acme",
+        repo: "widgets",
+        runStatus: "completed",
+        createdAt,
+        entryPointCount: 3,
+        majorAreaCount: 7,
+        isPrivate: false,
+        description: "Widgets for everyone",
+      },
+      {
+        owner: "acme",
+        repo: "broken",
+        runStatus: "failed",
+        createdAt,
+        entryPointCount: 0,
+        majorAreaCount: 0,
+        isPrivate: false,
+        description: null,
+      },
+    ]);
+  });
+
+  it("selects only the latest run per repository, without reading any run's result document (issue #107)", async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [] });
+    mockGetDbPool.mockReturnValue({ query } as never);
+
+    await listLatestRunIndexabilityFacts();
+
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql] = query.mock.calls[0];
+    expect(sql).toMatch(/DISTINCT ON \(ar\.repo_id\)/);
+    expect(sql).toMatch(/ORDER BY ar\.repo_id, ar\.created_at DESC/);
+    expect(sql).not.toMatch(/\bresult\b|\*/);
   });
 });
 
