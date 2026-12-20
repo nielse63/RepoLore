@@ -172,6 +172,31 @@ describe("overviewStops", () => {
     );
   });
 
+  it("gives no counts for an analysis stored before productionFilePaths existed", () => {
+    const old = (name: string) =>
+      ({
+        ...area(name, []),
+        productionFilePaths: undefined,
+      }) as unknown as StructuralArea;
+    const [stop] = overviewStops(
+      lore({
+        structuralAreas: [old("src"), old("lib")],
+        relationships: [imports("src/a.ts", "lib/b.ts")],
+        startHere: [
+          item({
+            location: { filePath: "src" },
+            whatItRepresents: "Primary structural area: 'src'",
+            rationale: area("src", []).rationale,
+          }),
+        ],
+      })
+    );
+    expect(stop).toMatchObject({
+      isArea: true,
+      reason: "Primary structural area: 'src'",
+    });
+  });
+
   it("describes the root area, which no map or list includes, as root files", () => {
     const [stop] = overviewStops(
       lore({

@@ -199,6 +199,9 @@ test("names a module that two entry points share, with both imports as evidence"
   await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText(
     "/pyonly/core.py"
   );
+  await expect(inspector(page)).toContainText(
+    "Imported directly by 2 detected entry files."
+  );
   await expect(
     inspector(page)
       .getByRole("list", { name: "Evidence" })

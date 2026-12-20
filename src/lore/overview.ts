@@ -44,10 +44,17 @@ export function overviewStops(lore: Lore): OverviewStop[] {
     lore.relationships
   );
 
-  const areaReason = (areaId: EntityId, name: string) => {
+  // Analyses stored before `productionFilePaths` existed have no production
+  // graph, so they can't say whether an area connects: no counts are given.
+  const countsKnown = lore.structuralAreas.every(
+    (area) => area.productionFilePaths
+  );
+
+  const areaReason = (areaId: EntityId, name: string, fallback: string) => {
     if (name === ".") {
       return "Source files at the repository root, outside any directory.";
     }
+    if (!countsKnown) return fallback;
     const imports = productionRelationships.filter(
       (rel) => rel.fromAreaId === areaId
     ).length;
@@ -80,7 +87,7 @@ export function overviewStops(lore: Lore): OverviewStop[] {
       isArea: atPath.length > 0,
       represents: item.whatItRepresents,
       reason: area
-        ? areaReason(area.id, area.name)
+        ? areaReason(area.id, area.name, item.whatItRepresents)
         : atPath.length > 0 || repeatsEvidence
           ? item.whatItRepresents
           : item.rationale,

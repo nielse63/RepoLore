@@ -103,8 +103,9 @@ export function OverviewStops({
   return (
     <section id="start-here">
       <h2 className="font-serif text-2xl text-foreground">
-        Your first {COUNT_WORDS[firstCount]}
-        {firstCount === 1 ? "stop" : "stops"}
+        {firstCount === 0
+          ? "Where to start"
+          : `Your first ${COUNT_WORDS[firstCount]}${firstCount === 1 ? "stop" : "stops"}`}
       </h2>
       {stops.length === 0 && (
         <p className="mt-3 text-sm text-muted">
@@ -230,7 +231,7 @@ export function SharedDependencyBlock({
       <p className="mt-2">
         {count === 2
           ? `${first} and ${second} both import ${path}.`
-          : `${first}, ${second} and ${count - 2} more ${count === 3 ? "entry file" : "entry files"} import ${path}.`}
+          : `${first}, ${second} and ${count - 2} more detected ${count === 3 ? "entry file" : "entry files"} import ${path}.`}
       </p>
       <button
         type="button"
@@ -249,7 +250,7 @@ export function SharedDependencyBlock({
           snapshot={snapshot}
         >
           <p className="text-sm text-foreground">
-            Imported directly by {count} entry files.
+            Imported directly by {count} detected entry files.
           </p>
         </FindingInspector>
       )}
