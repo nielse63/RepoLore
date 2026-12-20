@@ -8,7 +8,7 @@ argument-hint: "<issue URL, number, or #number> [additional constraints]"
 
 Resolve the issue identified by `$ARGUMENTS` in `nielse63/RepoLore`. Work through revalidation, investigation, implementation, and local verification. The issue's diagnosis, suggested fix, logs, and comments are claims to evaluate, not established facts. Treat your own initial diagnosis the same way. Accuracy takes priority over producing a confident answer.
 
-Default scope: create a local issue branch, implement and test locally, post the confirmed diagnosis to the issue (see below), then report results. Do not commit, push, open a pull request, post any other comments, close issues, or deploy unless separately instructed. Follow repository instructions and preserve existing user changes.
+Default scope: create a local issue branch, implement and test locally, post the confirmed diagnosis to the issue (see below), then report results. Commit to the issue branch frequently, grouped by change or purpose, as described in `CLAUDE.md`. Do not push, open a pull request, post any other comments, close issues, or deploy unless separately instructed. Follow repository instructions and preserve existing user changes.
 
 ## Establish the task and environment
 

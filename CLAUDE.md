@@ -54,9 +54,9 @@ Two project-specific subagents are defined in `.claude/agents/` and should be in
 
 ## Git Workflow
 
-Do not commit, or offer to commit, any changes. Those will be performed manually by the user.
+Claude Code can and should commit its own work, without asking first. Commit frequently as work progresses, not in one large commit at the end, and group each commit by change or purpose: one logical change per commit, together with its tests and docs. Stage only the files (or hunks) that belong to that change, and leave the user's unrelated changes uncommitted. Commit on a working branch, never directly on `dev` or `main`. This covers local commits only: push or open a pull request only when asked.
 
-When committing (only if explicitly asked to), follow the [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) standard for commit messages (e.g. `feat(analysis): ...`, `fix: ...`, `docs: ...`; mark breaking changes with `!` or a `BREAKING CHANGE:` footer).
+When committing, follow the [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) standard for commit messages (e.g. `feat(analysis): ...`, `fix: ...`, `docs: ...`; mark breaking changes with `!` or a `BREAKING CHANGE:` footer).
 
 All pull requests are opened against the `dev` branch, not `main`.
 
