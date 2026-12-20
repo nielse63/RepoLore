@@ -1,4 +1,3 @@
-import { majorAreasOf, rankMajorAreas } from "./major-areas";
 import type {
   CertaintyCategory,
   EntryPoint,
@@ -7,12 +6,10 @@ import type {
   Lore,
   Project,
   SourceLocation,
-  StructuralArea,
 } from "./model";
-import { classifySystem } from "./system-classification";
 
 /**
- * One piece of an "At a glance" line (GitHub issue #59). Lines are returned
+ * One piece of an Overview summary line (GitHub issue #59). Lines are returned
  * as structured parts rather than prose strings so the Overview renders
  * certainty badges, source links, and area links the same way it does
  * everywhere else, and so each claim stays attached to its own certainty.
@@ -21,9 +18,9 @@ export type AtAGlancePart =
   | { type: "text"; text: string }
   | { type: "strong"; text: string }
   | { type: "certainty"; certainty: CertaintyCategory }
-  /** A file supporting a claim, linked to source (`kind: "source"`) or to the area subview (`kind: "area"`). */
-  | { type: "location"; location: SourceLocation; kind: "source" | "area" }
-  /** An in-page anchor to the Overview section holding the full list. */
+  /** A file supporting a claim, linked to source. */
+  | { type: "location"; location: SourceLocation }
+  /** A link to the section holding the full list. */
   | { type: "anchor"; href: string; text: string }
   /**
    * One language project's clause, rendered on its own row so a
@@ -33,7 +30,7 @@ export type AtAGlancePart =
   | { type: "group"; parts: AtAGlancePart[] };
 
 export interface AtAGlanceLine {
-  id: "kind" | "entry" | "areas" | "counts";
+  id: "kind" | "entry";
   parts: AtAGlancePart[];
 }
 
@@ -60,19 +57,9 @@ const ENTRY_KIND_LABELS: Partial<Record<EntryPoint["kind"], string>> = {
   runtime: "conventional runtime entry point",
 };
 
-const MAX_LISTED_AREAS = 3;
-
 const text = (value: string): AtAGlancePart => ({ type: "text", text: value });
 const plural = (count: number, singular: string, pluralForm: string) =>
   `${count} ${count === 1 ? singular : pluralForm}`;
-
-/** "A, B and C" over already-built part groups. */
-function joinParts(groups: AtAGlancePart[][]): AtAGlancePart[] {
-  return groups.flatMap((group, i) => [
-    ...(i === 0 ? [] : [text(i === groups.length - 1 ? " and " : ", ")]),
-    ...group,
-  ]);
-}
 
 /** Capitalizes a clause's first word, for a clause that starts a sentence or row. */
 function capitalized(parts: AtAGlancePart[]): AtAGlancePart[] {
@@ -103,7 +90,6 @@ function projectSubject(project: Project, projects: Project[], repo: string) {
 const location = (loc: SourceLocation): AtAGlancePart => ({
   type: "location",
   location: loc,
-  kind: "source",
 });
 
 /**
@@ -246,9 +232,13 @@ const NO_SEED_ENTRY =
 /**
  * One project's starting entry point. The badge follows the named file — it
  * is that entry point's own certainty — and any further seeds are counted
- * with a link to the full Entry Points list rather than implied to share it.
+ * with a link to Architecture's full Entry Points list rather than implied to share it.
  */
-function entryClause(seeds: EntryPoint[], possessive: string): AtAGlancePart[] {
+function entryClause(
+  seeds: EntryPoint[],
+  possessive: string,
+  entryPointsHref: string
+): AtAGlancePart[] {
   const [first] = seeds;
   const sameKind = seeds.every((ep) => ep.kind === first.kind);
   const label = sameKind
@@ -263,7 +253,7 @@ function entryClause(seeds: EntryPoint[], possessive: string): AtAGlancePart[] {
         ? `${possessive} ${label} is `
         : `${possessive} ${label}s include `
     ),
-    { type: "location", location: first.location, kind: "source" },
+    { type: "location", location: first.location },
     text(" "),
     { type: "certainty", certainty: first.certainty },
     ...(more > 0
@@ -271,7 +261,7 @@ function entryClause(seeds: EntryPoint[], possessive: string): AtAGlancePart[] {
           text(" and "),
           {
             type: "anchor" as const,
-            href: "#entry-points",
+            href: entryPointsHref,
             text: `${more} more`,
           },
         ]
@@ -295,6 +285,8 @@ function entryPointsOfProject(project: Project, lore: Lore): EntryPoint[] {
 
 function entryLine(lore: Lore): AtAGlanceLine {
   const { projects, entryPoints } = lore;
+  const { owner, name } = lore.snapshot.repository;
+  const entryPointsHref = `/lore/${owner}/${name}/architecture#entry-points`;
   const perProject =
     projects.length > 1
       ? projects.map((project) => ({
@@ -315,7 +307,7 @@ function entryLine(lore: Lore): AtAGlanceLine {
               text("; "),
               {
                 type: "anchor" as const,
-                href: "#entry-points",
+                href: entryPointsHref,
                 text: plural(
                   entryPoints.length,
                   "other entry point",
@@ -332,7 +324,10 @@ function entryLine(lore: Lore): AtAGlanceLine {
   }
 
   if (perProject.length === 1) {
-    return { id: "entry", parts: entryClause(perProject[0].seeds, "Its") };
+    return {
+      id: "entry",
+      parts: entryClause(perProject[0].seeds, "Its", entryPointsHref),
+    };
   }
   return {
     id: "entry",
@@ -342,7 +337,7 @@ function entryLine(lore: Lore): AtAGlanceLine {
         type: "group",
         parts: capitalized(
           seeds.length > 0
-            ? entryClause(seeds, `${subject}'s`)
+            ? entryClause(seeds, `${subject}'s`, entryPointsHref)
             : [
                 text(`${subject}: ${NO_SEED_ENTRY}`),
                 { type: "certainty", certainty: "unknown" },
@@ -353,102 +348,16 @@ function entryLine(lore: Lore): AtAGlanceLine {
   };
 }
 
-const relationshipCount = (area: StructuralArea) =>
-  area.directDependencyIds.length + area.directDependentIds.length;
-
 /**
- * The top implementation areas by the same detected-relationship ranking the
- * Major Areas list uses (GitHub issue #48), with each area's count shown so
- * the claim is checkable against its card. Only areas with at least one
- * detected relationship are named; a 0 can mean "unresolved", not "none".
- */
-function areasLine(areas: StructuralArea[]): AtAGlanceLine {
-  const majorAreas = majorAreasOf(areas);
-  if (majorAreas.length === 0) {
-    return {
-      id: "areas",
-      parts: [
-        text("No major areas were identified "),
-        { type: "certainty", certainty: "unknown" },
-      ],
-    };
-  }
-  const connected = rankMajorAreas(majorAreas)
-    .filter(
-      (area) =>
-        classifySystem(area) === "Implementation area" &&
-        relationshipCount(area) > 0
-    )
-    .slice(0, MAX_LISTED_AREAS);
-  if (connected.length === 0) {
-    return {
-      id: "areas",
-      parts: [
-        text(
-          majorAreas.some((area) => relationshipCount(area) > 0)
-            ? "No direct relationships of implementation areas were detected "
-            : "No direct relationships between major areas were detected "
-        ),
-        { type: "certainty", certainty: "unknown" },
-      ],
-    };
-  }
-  return {
-    id: "areas",
-    parts: [
-      text(
-        connected.length === 1
-          ? "The area with the most detected direct relationships (depends on + imported by) is "
-          : "The areas with the most detected direct relationships (depends on + imported by) are "
-      ),
-      ...joinParts(
-        connected.map((area) => [
-          { type: "location", location: area.location, kind: "area" },
-          text(` (${relationshipCount(area)})`),
-        ])
-      ),
-      text("."),
-    ],
-  };
-}
-
-function countsLine(lore: Lore): AtAGlanceLine {
-  const majorAreaCount = majorAreasOf(lore.structuralAreas).length;
-  const dependencies = lore.externalDependencies;
-  const production = dependencies.filter((d) => d.scope === "direct").length;
-  const gaps = lore.gaps.length;
-  return {
-    id: "counts",
-    parts: [
-      text(
-        [
-          plural(majorAreaCount, "major area", "major areas"),
-          `${plural(dependencies.length, "external dependency", "external dependencies")} (${production} production)`,
-          plural(gaps, "recorded gap", "recorded gaps"),
-        ].join(" · ")
-      ),
-      ...(gaps > 0
-        ? [
-            text(" "),
-            { type: "anchor" as const, href: "#gaps", text: "View gaps" },
-          ]
-        : []),
-    ],
-  };
-}
-
-/**
- * The Overview's "At a glance" block (GitHub issue #59): answers "what kind
- * of system is this?" and "where does execution probably begin?" in at most
- * four lines, as templates over facts already in the stored Lore — no AI,
- * no new analysis. Missing facts are stated with the Unknown category
- * rather than omitted.
+ * The Overview's opening summary (GitHub issues #59 and #85): answers "what
+ * kind of system is this?" and "where does execution probably begin?" in two
+ * lines, as templates over facts already in the stored Lore — no AI, no new
+ * analysis. Missing facts are stated with the Unknown category rather than
+ * omitted.
  */
 export function buildAtAGlance(lore: Lore): AtAGlanceLine[] {
   return [
     kindLine(lore.projects, lore.snapshot.repository.name),
     entryLine(lore),
-    areasLine(lore.structuralAreas),
-    countsLine(lore),
   ];
 }

@@ -39,8 +39,7 @@ function expectRanked(areas: ListedArea[]) {
 }
 
 /**
- * Reads the areas behind Overview cards / Architecture rows from what each
- * one displays: its name link, its description (the responsibility, when
+ * Reads the areas behind Architecture rows from what each one displays: its name link, its description (the responsibility, when
  * one was detected), and its "Depends on" / "Imported By" counts.
  */
 async function listedAreas(nameLinks: Locator): Promise<ListedArea[]> {
@@ -66,36 +65,6 @@ async function listedAreas(nameLinks: Locator): Promise<ListedArea[]> {
     [...NON_PRIMARY]
   );
 }
-
-const overviewNameLinks = (page: Page) => page.locator("#major-areas h3 a");
-
-test("the Overview's Major Areas are ranked by relationships, tests last, across every page", async ({
-  page,
-}) => {
-  await page.goto(repoUrl);
-  await expect(page.locator("#major-areas")).toContainText(ORDER_NOTE);
-
-  const pageCount = await page
-    .locator("#major-areas")
-    .getByRole("navigation", { name: "Pagination" })
-    .getByRole("button", { name: /^\d+$/ })
-    .count();
-  expect(pageCount).toBeGreaterThan(1);
-
-  const areas: ListedArea[] = [];
-  for (let n = 1; n <= pageCount; n++) {
-    await page.goto(n === 1 ? repoUrl : `${repoUrl}?page=${n}`);
-    await expect(overviewNameLinks(page).first()).toBeVisible();
-    areas.push(...(await listedAreas(overviewNameLinks(page))));
-  }
-
-  expect(areas[0]).toMatchObject({ nonPrimary: false });
-  expect(areas[0].name).not.toBe("/e2e");
-  expect(areas.find((a) => a.name === "/e2e")).toMatchObject({
-    nonPrimary: true,
-  });
-  expectRanked(areas);
-});
 
 async function systemsPageAreas(page: Page): Promise<ListedArea[]> {
   return page
@@ -168,23 +137,33 @@ test("the Systems list is ranked the same way, and filtering keeps that order", 
   ).toBeVisible();
 });
 
-test("the Architecture page's Major Areas list is ranked the same way", async ({
+test("the Architecture page's Major Areas list is ranked the same way, tests last, across every page", async ({
   page,
 }) => {
-  await page.goto(repoUrl);
-  const overviewFirstPage = await listedAreas(overviewNameLinks(page));
-
   await page.goto(`${repoUrl}/architecture`);
   const list = page
     .getByRole("heading", { name: "Major Areas" })
     .locator("xpath=..");
   await expect(list).toContainText(ORDER_NOTE);
-  const firstPage = await listedAreas(
-    list.getByRole("listitem").getByRole("link")
-  );
 
-  expect(firstPage[0]).toMatchObject({ nonPrimary: false });
-  expect(firstPage.map((a) => a.name)).not.toContain("/e2e");
-  expectRanked(firstPage);
-  expect(firstPage).toEqual(overviewFirstPage);
+  const pageButtons = list
+    .getByRole("navigation", { name: "Pagination" })
+    .getByRole("button", { name: /^\d+$/ });
+  const pageCount = await pageButtons.count();
+  expect(pageCount).toBeGreaterThan(1);
+
+  const nameLinks = list.locator("li:has(> dl)").getByRole("link");
+  const areas: ListedArea[] = [];
+  for (let n = 0; n < pageCount; n++) {
+    await pageButtons.nth(n).click();
+    await expect(pageButtons.nth(n)).toHaveAttribute("aria-current", "page");
+    areas.push(...(await listedAreas(nameLinks)));
+  }
+
+  expect(areas[0]).toMatchObject({ nonPrimary: false });
+  expect(areas[0].name).not.toBe("/e2e");
+  expect(areas.find((a) => a.name === "/e2e")).toMatchObject({
+    nonPrimary: true,
+  });
+  expectRanked(areas);
 });

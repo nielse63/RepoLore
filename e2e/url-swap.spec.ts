@@ -16,7 +16,9 @@ test("a swapped GitHub URL redirects to the repository's Lore, ignoring ref/path
 }) => {
   await page.goto(`/${fixture}/tree/main/src`);
   await expect(page).toHaveURL(new RegExp(`/lore/${fixture}$`));
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Start with the big picture." })
+  ).toBeVisible();
 });
 
 test("a github.com-prefixed path redirects to the repository's Lore", async ({

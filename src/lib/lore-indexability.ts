@@ -12,7 +12,7 @@ export interface LoreIndexabilityFacts {
   repo: string;
   runStatus: AnalysisRunRow["status"];
   entryPointCount: number;
-  /** Major Areas (`majorAreasOf`), as the Overview lists them. */
+  /** Major Areas (`majorAreasOf`). */
   majorAreaCount: number;
   isPrivate: boolean;
 }
@@ -47,8 +47,8 @@ function isRepoLoreFixture({ owner, repo }: LoreIndexabilityFacts): boolean {
  * Whether a repository's Overview is worth listing in search
  * (ADR-0017): its latest run — the one the page actually
  * renders — fully completed and found at least one entry point and one
- * Major Area (the root `"."` area alone leaves the Overview's Major Areas
- * section empty, so it doesn't count). A `'partial'` run is excluded because its gaps are
+ * Major Area (the root `"."` area alone leaves no Major Areas to
+ * show, so it doesn't count). A `'partial'` run is excluded because its gaps are
  * material to what it shows, and a `'failed'` or empty run would be a thin
  * page. Private repositories are rejected at submission already; checked
  * here too so one can never be advertised by the sitemap. Repo Lore's own

@@ -11,8 +11,8 @@ export const MAX_PAGE_SIZE = 15;
 export interface PaginatedListProps {
   /**
    * Fully-rendered `<li>` elements (built by the caller, e.g. via `.map()`)
-   * — not a render-prop function, since a Server Component caller (Overview,
-   * Architecture) can pass pre-rendered JSX across the client boundary but
+   * — not a render-prop function, since a Server Component caller
+   * (Architecture) can pass pre-rendered JSX across the client boundary but
    * not a function reference.
    */
   items: React.ReactNode[];

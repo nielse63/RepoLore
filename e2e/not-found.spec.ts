@@ -65,7 +65,9 @@ test("renders the lore report for a valid repository, not the not-found page", a
 }) => {
   await page.goto(validRepoUrl);
 
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Start with the big picture." })
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Page not found" })
   ).toBeHidden();
@@ -79,7 +81,9 @@ test("renders the not-found page for an invalid subpage of a valid repository", 
   await expect(
     page.getByRole("heading", { name: "Page not found" })
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeHidden();
+  await expect(
+    page.getByRole("heading", { name: "Start with the big picture." })
+  ).toBeHidden();
 });
 
 test("Back to Repo Lore returns to the lore report, not the home page", async ({
@@ -95,5 +99,7 @@ test("Back to Repo Lore returns to the lore report, not the home page", async ({
   await page.getByRole("button", { name: "Back to Repo Lore" }).click();
 
   await expect(page).toHaveURL(repoUrl);
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Start with the big picture." })
+  ).toBeVisible();
 });

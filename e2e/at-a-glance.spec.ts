@@ -2,10 +2,10 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./coverage";
 
 /**
- * The Overview's "At a glance" block (GitHub issue #59): the mission's first
- * orientation questions — what kind of system is this, where does execution
- * probably begin — answered above Start Here from facts already in the
- * persisted Lore, each with its certainty. Reads the runs `npm run seed:e2e`
+ * The Overview's opening summary (GitHub issues #59 and #85): the mission's
+ * first orientation questions — what kind of system is this, where does
+ * execution probably begin — answered under the heading from facts already
+ * in the persisted Lore, each with its certainty. Reads the runs `npm run seed:e2e`
  * persists (needs `DATABASE_URL`, not `GITHUB_TOKEN`): the pinned
  * `ts-react-app` fixture (an application with a detected bootstrap), the
  * `ts-nested-test-samples` fixture (a library), and this repository's own
@@ -19,9 +19,9 @@ import { expect, test } from "./coverage";
 const glance = (page: Page) =>
   page.getByRole("region", { name: "At a glance" });
 const glanceLine = (page: Page, id: string) =>
-  glance(page).locator(`li[data-line="${id}"]`);
+  glance(page).locator(`[data-line="${id}"]`);
 
-test("an application's Overview opens with its kind, bootstrap entry point, and most-connected areas", async ({
+test("an application's Overview opens with its kind and bootstrap entry point", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -35,12 +35,8 @@ test("an application's Overview opens with its kind, bootstrap entry point, and 
   await expect(glanceLine(page, "entry")).toHaveText(
     "Its application bootstrap entry point is /src/index.tsx (opens in a new tab) Detected"
   );
-  await expect(glanceLine(page, "areas")).toHaveText(
-    "The areas with the most detected direct relationships (depends on + imported by) are /src/components (opens in a new tab) (2), /src (opens in a new tab) (1) and /src/utils (opens in a new tab) (1)."
-  );
-  await expect(glanceLine(page, "counts")).toHaveText(
-    "3 major areas · 3 external dependencies (2 production) · 0 recorded gaps"
-  );
+  // Two sentences: areas are the map's job, counts the Analysis dialog's.
+  await expect(glance(page).locator("[data-line]")).toHaveCount(2);
 
   // The entry link leads to that file at the analyzed commit.
   await expect(
@@ -50,14 +46,22 @@ test("an application's Overview opens with its kind, bootstrap entry point, and 
     "https://github.com/nielse63/repo-lore-ts-react-app-fixture/blob/50857b9860ee568f54a6707098761857932ab02f/src/index.tsx"
   );
 
-  // It sits above Start Here, within the first 1440×900 screen.
-  const glanceBox = (await glance(page).boundingBox())!;
-  const startHereBox = (await page.locator("#start-here").boundingBox())!;
-  expect(glanceBox.y + glanceBox.height).toBeLessThanOrEqual(startHereBox.y);
-  expect(glanceBox.y + glanceBox.height).toBeLessThanOrEqual(900);
+  // Summary, status line, map, then stops, with the map starting within the
+  // first 1440×900 screen.
+  const tops = [];
+  for (const id of [
+    "at-a-glance",
+    "status-line",
+    "how-areas-connect",
+    "start-here",
+  ]) {
+    tops.push((await page.locator(`#${id}`).boundingBox())!.y);
+  }
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  expect(tops[2]).toBeLessThan(900);
 });
 
-test("a library's Overview names its declared public entry point and leaves its packages/core/tests suite out of the connected areas", async ({
+test("a library's Overview names its declared public entry point", async ({
   page,
 }) => {
   await page.goto("/lore/nielse63/repo-lore-ts-nested-test-samples-fixture");
@@ -67,9 +71,6 @@ test("a library's Overview names its declared public entry point and leaves its 
   );
   await expect(glanceLine(page, "entry")).toHaveText(
     "Its declared public entry point is /packages/core/src/index.ts (opens in a new tab) Detected"
-  );
-  await expect(glanceLine(page, "areas")).toHaveText(
-    "The areas with the most detected direct relationships (depends on + imported by) are /packages/core/src (opens in a new tab) (2) and /packages/test (opens in a new tab) (1)."
   );
 });
 
@@ -83,17 +84,9 @@ test("an Overview with no starting entry point says so as Unknown and links to t
     "No bootstrap, command-line, library, or runtime entry point was detected Unknown"
   );
   await entry.getByRole("link", { name: /other entry points/ }).click();
-  await expect(page).toHaveURL(/#entry-points$/);
-
-  // The counts line's recorded gaps link to the Gaps section.
-  const counts = glanceLine(page, "counts");
-  const gapCount = Number(
-    (await counts.textContent())!.match(/(\d+) recorded gaps?/)![1]
-  );
-  expect(gapCount).toBeGreaterThan(0);
-  await counts.getByRole("link", { name: "View gaps" }).click();
-  await expect(page).toHaveURL(/#gaps$/);
-  await expect(page.locator("#gaps")).toBeInViewport();
+  // The full list lives on Architecture.
+  await expect(page).toHaveURL(/\/RepoLore\/architecture#entry-points$/);
+  await expect(page.locator("#entry-points")).toBeInViewport();
 });
 
 test("a mixed-language Overview gives each language project its own kind and entry point row", async ({
@@ -139,8 +132,5 @@ test("a partial run's Overview shows the partial warning before the summary, and
   );
   await expect(glanceLine(page, "entry")).toHaveText(
     "Its conventional runtime entry point is /index.js (opens in a new tab) Inferred"
-  );
-  await expect(glanceLine(page, "areas")).toHaveText(
-    "No major areas were identified Unknown"
   );
 });
