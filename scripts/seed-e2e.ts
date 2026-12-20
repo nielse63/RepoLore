@@ -11,7 +11,9 @@
  *   cache is saved alongside it, so the History page never calls GitHub.
  * - `nielse63/RepoLore` — this repository's own committed tree (`git
  *   archive HEAD`, the same shape as a GitHub tarball), which has more than
- *   one page of Major Areas for `major-areas-pagination.spec.ts`.
+ *   one page of Major Areas for `major-areas-pagination.spec.ts`. It also
+ *   gets `SUPERSEDED_RUN_COUNT` older runs with equally large results, for
+ *   `run-history.spec.ts` (GitHub issue #107).
  * - `nielse63/repo-lore-ts-nested-test-samples-fixture` — analyzed from
  *   `fixtures/ts-nested-test-samples`, a monorepo package whose test suite
  *   nests many one-file sample-case directories under `packages/core/tests`
@@ -76,6 +78,7 @@ import { upsertRepo } from "../src/db/repos";
 import type { CommitDetail, CommitSummary } from "../src/github/commits";
 import { buildHistoryEntries } from "../src/history/classify";
 import { buildLore, type BuildLoreProjectInput } from "../src/lore/build-lore";
+import type { Lore } from "../src/lore/model";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
@@ -92,6 +95,11 @@ const JS_PARTIAL_FIXTURE_SHA = "0000000000000000000000000000000000000159";
 const PYTHON_ONLY_FIXTURE_SHA = "0000000000000000000000000000000000000007";
 /** Placeholder: `fixtures/ts-many-areas` has no GitHub repository. */
 const TS_MANY_AREAS_FIXTURE_SHA = "0000000000000000000000000000000000000030";
+
+/** Placeholder commit the superseded `nielse63/RepoLore` runs are keyed to. */
+const SUPERSEDED_RUNS_SHA = "0000000000000000000000000000000000000107";
+/** Enough that reading every run's result takes over a second. */
+const SUPERSEDED_RUN_COUNT = 200;
 
 /** Mirrors `runAnalyzer` in `src/analysis/analyze-and-persist.ts`: one project per analyzer, keyed by the analyzer (ADR-0007). */
 async function runAnalyzer(
@@ -199,6 +207,40 @@ async function readRecordedCommits(
   }));
 }
 
+/**
+ * Gives a repository a long run history: copies of `lore`, dated before any
+ * real seeded run, so they're never the latest. Each has no entry points and
+ * a telltale description, so a page that showed one would be visibly wrong.
+ */
+async function seedSupersededRuns(repoId: number, lore: Lore) {
+  const superseded: Lore = {
+    ...lore,
+    snapshot: {
+      ...lore.snapshot,
+      repository: {
+        ...lore.snapshot.repository,
+        description: "Superseded run",
+      },
+    },
+    entryPoints: [],
+  };
+  await getDbPool().query(
+    `INSERT INTO analysis_runs
+       (repo_id, commit_sha, analyzer_version, status, result, created_at)
+     SELECT $1, $2, 'superseded-' || n, 'completed', $3::jsonb,
+            TIMESTAMPTZ '2026-01-01' + n * INTERVAL '1 minute'
+     FROM generate_series(1, $4::int) n
+     ON CONFLICT (repo_id, commit_sha, analyzer_version) DO NOTHING`,
+    [
+      repoId,
+      SUPERSEDED_RUNS_SHA,
+      JSON.stringify(superseded),
+      SUPERSEDED_RUN_COUNT,
+    ]
+  );
+  console.log(`✓ ${SUPERSEDED_RUN_COUNT} superseded runs`);
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("No DATABASE_URL is configured.");
@@ -287,7 +329,7 @@ async function main() {
     await fs.mkdir(tree);
     execFileSync("git", ["archive", "--output", archive, "HEAD"]);
     execFileSync("tar", ["-xf", archive, "-C", tree]);
-    await seedRun({
+    const { repoRow, lore } = await seedRun({
       owner: "nielse63",
       repo: "RepoLore",
       dir: tree,
@@ -295,6 +337,7 @@ async function main() {
       description:
         "Repo Lore builds a living, evidence-backed mental model of a software repository.",
     });
+    await seedSupersededRuns(repoRow.id, lore);
   } finally {
     await fs.rm(tmp, { recursive: true, force: true });
   }
