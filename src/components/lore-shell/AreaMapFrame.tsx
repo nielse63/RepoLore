@@ -9,8 +9,9 @@ import type { EntityId } from "@/lore/model";
 import { createContext, useContext, useMemo, useState } from "react";
 
 interface AreaMapContextValue {
+  /** Selects an area, or another finding on the page with its own id. */
   inspector: Inspector<EntityId>;
-  /** Where the selected area's inspector renders, while it's open. */
+  /** Where the selection's inspector renders, while it's open. */
   slot: HTMLElement | null;
 }
 
@@ -21,7 +22,9 @@ const AreaMapContext = createContext<AreaMapContextValue | null>(null);
  * issue #79): owns the page's area selection and gives the frame's
  * inspector column a slot the diagram renders its `LoreInspector` into, so
  * the diagram keeps the data it already has instead of every page passing
- * areas and relationships to the frame a second time. `display: contents`
+ * areas and relationships to the frame a second time. The Overview's stops
+ * share the same selection and slot, so only one inspector is ever open.
+ * `display: contents`
  * keeps the inspector a direct grid item of the frame.
  */
 export function AreaMapFrame({ children }: { children: React.ReactNode }) {

@@ -529,7 +529,11 @@ export function AreaDependencyDiagram({
   );
   const fitZoom = useAreaMapZoom(figureRef, flowRef, layout);
 
-  const selectedId = inspector.open ? inspector.selectedId : undefined;
+  // The frame's inspector also holds selections that aren't areas (the
+  // Overview's stops), and an area left out of the drawn subset has no node
+  // to focus on; the map marks and dims only for a node it draws.
+  const inspectedId = inspector.open ? inspector.selectedId : undefined;
+  const selectedId = layout?.nodes.find((node) => node.id === inspectedId)?.id;
   const neighborhood =
     focus && selectedId && layout
       ? areaNeighborhood(layout.edges, selectedId)
@@ -545,7 +549,7 @@ export function AreaDependencyDiagram({
   if (!layout) return null;
 
   const selectedArea = graph.productionAreas.find(
-    (area) => area.id === selectedId
+    (area) => area.id === inspectedId
   );
   const height = expanded
     ? "max(640px, calc(100dvh - 10rem))"
