@@ -1,5 +1,7 @@
+import { greeting } from "./greeting";
+
 function main() {
-  console.log("hello");
+  console.log(greeting);
 }
 
 main();

@@ -63,6 +63,17 @@ const OPEN_STATES: {
       page.getByRole("button", { name: "Share", exact: true }).click(),
   },
   {
+    name: "Overview stop inspector, full reading path",
+    path: repoUrl,
+    open: async (page) => {
+      const startHere = page.locator("#start-here");
+      await startHere
+        .getByRole("button", { name: /^See the full reading path/ })
+        .click();
+      await startHere.getByRole("listitem").getByRole("button").first().click();
+    },
+  },
+  {
     name: "Dependencies inspector",
     path: `${repoUrl}/dependencies`,
     open: (page) =>

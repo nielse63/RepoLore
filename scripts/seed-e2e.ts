@@ -11,7 +11,7 @@
  *   cache is saved alongside it, so the History page never calls GitHub.
  * - `nielse63/RepoLore` — this repository's own committed tree (`git
  *   archive HEAD`, the same shape as a GitHub tarball), which has more than
- *   one page of Major Areas for `major-areas-pagination.spec.ts`. It also
+ *   one page of Major Areas for `major-areas-order.spec.ts`. It also
  *   gets `SUPERSEDED_RUN_COUNT` older runs with equally large results, for
  *   `run-history.spec.ts` (GitHub issue #107).
  * - `nielse63/repo-lore-ts-nested-test-samples-fixture` — analyzed from
@@ -34,13 +34,16 @@
  *   TypeScript library and a Python command-line tool sharing one root, for
  *   `at-a-glance.spec.ts`'s per-language-project lines.
  * - `nielse63/repo-lore-js-partial-fixture` — analyzed from
- *   `fixtures/js-partial`, a single-file project with no internal
- *   relationships, so its run falls short of the minimum value contract and
- *   is persisted as `'partial'` (and isn't indexable), for
- *   `at-a-glance.spec.ts`'s partial-run ordering.
+ *   `fixtures/js-partial`, a single-file project whose only import doesn't
+ *   resolve. Its run has a recorded gap and no internal relationships, so it
+ *   falls short of the minimum value contract and is persisted as
+ *   `'partial'` (and isn't indexable), for `at-a-glance.spec.ts`'s
+ *   partial-run ordering and `overview.spec.ts`'s gaps.
  * - `nielse63/repo-lore-python-only-fixture` — analyzed from
  *   `fixtures/python-only` by the Python analyzer alone, so its Lore has no
- *   callable signatures, for `data-flow-default.spec.ts`'s empty state.
+ *   callable signatures, for `data-flow-default.spec.ts`'s empty state. Its
+ *   library and command-line entry points import the same module, for
+ *   `overview.spec.ts`'s shared-dependency block.
  * - `nielse63/repo-lore-ts-many-areas-fixture` — analyzed from
  *   `fixtures/ts-many-areas`, a hub area importing 33 one-file module areas
  *   plus one standalone area, so its area diagram has more connected areas

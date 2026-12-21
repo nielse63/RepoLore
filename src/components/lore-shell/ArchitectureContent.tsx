@@ -242,7 +242,7 @@ export function ArchitectureContent({
       </section>
 
       {!!lore.entryPoints.length && (
-        <section>
+        <section id="entry-points">
           <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
             <Compass className="h-4 w-4" aria-hidden="true" /> Entry Points
           </h2>

@@ -1,66 +1,38 @@
 import { AreaDependencyDiagram } from "@/components/lore-shell/AreaDependencyDiagram";
-import { GapsList } from "@/components/lore-shell/GapsList";
 import { LoreStatusLine } from "@/components/lore-shell/LoreStatusLine";
-import { PaginatedCardGrid } from "@/components/lore-shell/PaginatedCardGrid";
-import { MAJOR_AREAS_PAGE_SIZE } from "@/components/lore-shell/major-areas-page-size";
-import { PaginatedList } from "@/components/lore-shell/PaginatedList";
+import {
+  AnalysisLimitsBlock,
+  OverviewStops,
+  SharedDependencyBlock,
+} from "@/components/lore-shell/OverviewFindings";
 import { PartialUnderstandingCard } from "@/components/lore-shell/PartialUnderstandingCard";
 import { StaleAnalysisCard } from "@/components/lore-shell/StaleAnalysisCard";
-import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { CertaintyBadge } from "@/components/ui/CertaintyBadge";
-import { VARIANT_BY_CERTAINTY } from "@/components/ui/certainty-variant";
-import { IconTile } from "@/components/ui/IconTile";
 import { SourceLink } from "@/components/ui/SourceLink";
-import { StepList } from "@/components/ui/StepList";
+import { githubBlobUrl } from "@/github/urls";
 import { isAnalysisStale } from "@/helpers";
-import { formatPath } from "@/lib/format-path";
 import { listItemKey } from "@/lib/list-item-key";
-import { parsePageParam } from "@/lib/page-param";
 import { deriveProductionAreaDiagramLayout } from "@/lore/area-diagram-layout";
 import { type AtAGlancePart, buildAtAGlance } from "@/lore/at-a-glance";
+import { majorAreasOf } from "@/lore/major-areas";
+import type { Lore, SourceLocation } from "@/lore/model";
 import {
-  majorAreasOf,
-  majorAreasOrderNote,
-  rankMajorAreas,
-} from "@/lore/major-areas";
-import type { CertaintyCategory, Lore, SourceLocation } from "@/lore/model";
-import {
-  ArrowRight,
-  Compass,
-  GapHorizontal,
-  Layers,
-  Link2,
-  Milestone,
-} from "lucide-react";
+  findSharedDependency,
+  overviewGaps,
+  overviewStops,
+} from "@/lore/overview";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 
-export interface OverviewContentProps {
-  lore: Lore;
-  sourceUrl?: (location: SourceLocation) => string;
-  areaUrl?: (location: SourceLocation) => string;
-  /** The route's raw `?page=` search param for the Major Areas grid. */
-  majorAreasPage?: string | string[];
-}
-
-function certaintyLabel(certainty: CertaintyCategory): string {
-  return certainty.charAt(0).toUpperCase() + certainty.slice(1);
-}
-
-function getCertaintyColor(certainty: CertaintyCategory): string {
-  if (certainty in VARIANT_BY_CERTAINTY) {
-    return `text-tile-${VARIANT_BY_CERTAINTY[certainty]}-fg`;
-  }
-  return "";
-}
+/** Gaps quoted in "What this view cannot tell you"; the rest are counted. */
+const MAX_QUOTED_GAPS = 2;
 
 function AtAGlancePartView({
   part,
   sourceUrl,
-  areaUrl,
 }: {
   part: AtAGlancePart;
-  sourceUrl?: (location: SourceLocation) => string;
-  areaUrl?: (location: SourceLocation) => string;
+  sourceUrl: (location: SourceLocation) => string;
 }) {
   switch (part.type) {
     case "text":
@@ -71,11 +43,8 @@ function AtAGlancePartView({
       return <CertaintyBadge certainty={part.certainty} />;
     case "location":
       return (
-        <span className="inline-flex align-middle">
-          <SourceLink
-            location={part.location}
-            sourceUrl={part.kind === "area" ? areaUrl : sourceUrl}
-          />
+        <span className="inline-flex max-w-full align-middle">
+          <SourceLink location={part.location} sourceUrl={sourceUrl} />
         </span>
       );
     case "group":
@@ -86,274 +55,160 @@ function AtAGlancePartView({
               key={listItemKey(i)}
               part={child}
               sourceUrl={sourceUrl}
-              areaUrl={areaUrl}
             />
           ))}
         </span>
       );
     case "anchor":
+      // Not `Link`: a client-side navigation scrolls to the section before
+      // Architecture's fit-to-screen lists above it shrink, and so lands past
+      // it. A page load keeps the section in place.
       return (
-        <Link
+        <a
           href={part.href}
           className="font-medium text-primary hover:underline"
         >
           {part.text}
-        </Link>
+        </a>
       );
   }
 }
 
-export function OverviewContent({
-  lore,
-  sourceUrl,
-  areaUrl = sourceUrl,
-  majorAreasPage,
-}: OverviewContentProps) {
-  const { snapshot } = lore;
+/**
+ * The Overview as a short orientation (GitHub issue #85): what the
+ * repository is, how its areas connect, and three places to start. The full
+ * inventories (Major Areas, Entry Points) live on Architecture and every gap
+ * in the Analysis dialog; the last two blocks render only when the Lore has
+ * a finding for them.
+ */
+export function OverviewContent({ lore }: { lore: Lore }) {
+  const { repository, commitSha, status, analyzedAt } = lore.snapshot;
+  const { owner, name: repo } = repository;
+  const snapshot = { owner, repo, commitSha };
+  const sourceUrl = (location: SourceLocation) =>
+    githubBlobUrl(owner, repo, commitSha, location);
 
-  const areaFilePaths = new Set(
-    lore.structuralAreas.map((area) => area.location.filePath)
-  );
-  const startHereUrl = (location: SourceLocation) =>
-    areaFilePaths.has(location.filePath) ? areaUrl : sourceUrl;
   const majorAreas = majorAreasOf(lore.structuralAreas);
-  const majorAreasPageCount = Math.ceil(
-    majorAreas.length / MAJOR_AREAS_PAGE_SIZE
-  );
-  const majorAreasCurrentPage = parsePageParam(
-    majorAreasPage,
-    majorAreasPageCount
-  );
-  const majorAreasStart = (majorAreasCurrentPage - 1) * MAJOR_AREAS_PAGE_SIZE;
-  const majorAreasOnPage = rankMajorAreas(majorAreas).slice(
-    majorAreasStart,
-    majorAreasStart + MAJOR_AREAS_PAGE_SIZE
-  );
-  const diagramLayout = deriveProductionAreaDiagramLayout(
-    majorAreas,
-    lore.relationships
-  );
-  const architectureUrl = `/lore/${snapshot.repository.owner}/${snapshot.repository.name}/architecture`;
+  const hasMap =
+    deriveProductionAreaDiagramLayout(majorAreas, lore.relationships) !== null;
+  const shared = findSharedDependency(lore);
+  const gaps = overviewGaps(lore);
+  const unquotedGaps = gaps.length - MAX_QUOTED_GAPS;
 
   return (
-    <div className="flex max-w-4xl flex-col gap-10">
+    <div className="flex max-w-4xl flex-col gap-8">
       <section id="overview-header">
-        <h1 className="font-serif text-4xl font-semibold text-foreground">
-          Overview
+        <p className="text-2xs font-medium uppercase tracking-widest text-primary [overflow-wrap:anywhere]">
+          {repo}, oriented
+        </p>
+        <h1 className="mt-1.5 font-serif text-4xl font-semibold text-foreground">
+          Start with the big picture.
         </h1>
-        {snapshot.repository.description && (
-          <p className="mt-2 text-base text-muted">
-            {snapshot.repository.description}
-          </p>
+        {repository.description && (
+          <p className="mt-2 text-base text-muted">{repository.description}</p>
         )}
-        <LoreStatusLine />
         {/* A partial run's warning comes before the summary it qualifies. */}
-        {snapshot.status !== "completed" && (
+        {status !== "completed" && (
           <div className="mt-4">
             <PartialUnderstandingCard gapsCount={lore.gaps.length} />
           </div>
         )}
-        <Card
+        <section
           id="at-a-glance"
-          role="region"
-          aria-labelledby="at-a-glance-heading"
-          className="mt-4 py-4"
+          aria-label="At a glance"
+          className="mt-3 space-y-1 text-sm leading-7 text-foreground"
         >
-          <h2
-            id="at-a-glance-heading"
-            className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted"
-          >
-            At a glance
-          </h2>
-          <ul className="space-y-1.5 text-sm text-foreground">
-            {buildAtAGlance(lore).map((line) => (
-              <li key={line.id} data-line={line.id} className="leading-7">
-                {line.parts.map((part, i) => (
-                  <AtAGlancePartView
-                    key={listItemKey(i)}
-                    part={part}
-                    sourceUrl={sourceUrl}
-                    areaUrl={areaUrl}
-                  />
-                ))}
-              </li>
-            ))}
-          </ul>
-        </Card>
+          {buildAtAGlance(lore).map((line) => (
+            <p key={line.id} data-line={line.id}>
+              {line.parts.map((part, i) => (
+                <AtAGlancePartView
+                  key={listItemKey(i)}
+                  part={part}
+                  sourceUrl={sourceUrl}
+                />
+              ))}
+            </p>
+          ))}
+        </section>
+        <LoreStatusLine />
       </section>
 
-      {isAnalysisStale(snapshot.analyzedAt) && (
-        <StaleAnalysisCard analyzedAt={snapshot.analyzedAt} />
+      {isAnalysisStale(analyzedAt) && (
+        <StaleAnalysisCard analyzedAt={analyzedAt} />
       )}
 
-      <section id="start-here">
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-          <Milestone className="h-4 w-4" aria-hidden="true" /> Start Here
-        </h2>
-        <Card>
-          {lore.startHere.length === 0 ? (
-            <p className="text-sm text-muted">
-              No Start Here path could be established.
-            </p>
-          ) : (
-            <StepList
-              steps={lore.startHere.map((item) => ({
-                id: item.id,
-                title: (
-                  <span className="flex flex-wrap items-center gap-2">
-                    <SourceLink
-                      location={item.location}
-                      sourceUrl={startHereUrl(item.location)}
-                    />
-                    <span className="font-normal text-muted">
-                      — {item.whatItRepresents}
-                    </span>
-                  </span>
-                ),
-                meta: <CertaintyBadge certainty={item.certainty} />,
-                description: (
-                  <>
-                    <p>{item.rationale}</p>
-                    {item.evidence.length > 0 && (
-                      <ul className="mt-2 space-y-1 text-xs text-muted">
-                        {item.evidence.map((e, i) => {
-                          return (
-                            <li key={listItemKey(i)}>
-                              <span className={getCertaintyColor(e.certainty)}>
-                                [{certaintyLabel(e.certainty)}]
-                              </span>{" "}
-                              {e.description}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </>
-                ),
-              }))}
-            />
-          )}
-        </Card>
-      </section>
-
-      <section id="major-areas">
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-          <Layers className="h-4 w-4" aria-hidden="true" /> Major Areas
-        </h2>
-        {majorAreas.length > 1 && (
-          <p className="-mt-1 mb-3 text-sm text-muted">
-            {majorAreasOrderNote(majorAreas)}
+      <section id="how-areas-connect">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-serif text-2xl text-foreground">
+            How the pieces connect
+          </h2>
+          <Link
+            href={`/lore/${owner}/${repo}/architecture`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-foreground hover:bg-border/30"
+          >
+            Explore the architecture
+            <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+        {hasMap ? (
+          <AreaDependencyDiagram
+            areas={majorAreas}
+            relationships={lore.relationships}
+            owner={owner}
+            repo={repo}
+            commitSha={commitSha}
+          />
+        ) : (
+          <p className="text-sm text-muted">
+            Not enough connected areas were detected to draw a map.
           </p>
         )}
-        <PaginatedCardGrid
-          items={majorAreasOnPage.map((area) => (
-            <Card key={area.id}>
-              <div className="flex items-start gap-3">
-                <IconTile icon={Layers} variant="core" size="sm" />
-                <div className="min-w-0 flex-1">
-                  <CardTitle>
-                    <SourceLink location={area.location} sourceUrl={areaUrl}>
-                      {formatPath(area.name)}
-                    </SourceLink>
-                  </CardTitle>
-                  <CardDescription className="mt-1">
-                    {area.responsibility ?? area.rationale}
-                  </CardDescription>
-                </div>
-              </div>
-              <dl className="mt-4 grid grid-cols-2 gap-y-2 text-xs text-muted sm:grid-cols-4">
-                <div>
-                  <dt>Entry points</dt>
-                  <dd className="text-sm font-medium text-foreground">
-                    {area.entryPointIds.length}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Depends on</dt>
-                  <dd className="text-sm font-medium text-foreground">
-                    {area.directDependencyIds.length}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Imported By</dt>
-                  <dd className="text-sm font-medium text-foreground">
-                    {area.directDependentIds.length}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Tests</dt>
-                  <dd className="text-sm font-medium text-foreground">
-                    {area.testRelationshipIds.length}
-                  </dd>
-                </div>
-              </dl>
-            </Card>
-          ))}
-          page={majorAreasCurrentPage}
-          pageCount={majorAreasPageCount}
-        />
+        {majorAreas.length > 0 && (
+          <details className="mt-3 text-xs text-muted">
+            <summary className="cursor-pointer text-primary">
+              How areas are grouped
+            </summary>
+            <p className="mt-2">
+              Each area is a directory of source files. Repo Lore doesn&apos;t
+              read workspace or package boundaries.
+            </p>
+          </details>
+        )}
       </section>
 
-      {diagramLayout && (
-        <section id="how-areas-connect">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-            <Link2 className="h-4 w-4" aria-hidden="true" /> How Areas Connect
-          </h2>
-          <Card>
-            <AreaDependencyDiagram
-              areas={majorAreas}
-              relationships={lore.relationships}
-              owner={snapshot.repository.owner}
-              repo={snapshot.repository.name}
-              commitSha={snapshot.commitSha}
-            />
-          </Card>
-          <Link
-            href={architectureUrl}
-            className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-          >
-            View full architecture <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </section>
+      <OverviewStops stops={overviewStops(lore)} snapshot={snapshot} />
+
+      {(shared || gaps.length > 0) && (
+        <div className="grid gap-x-7 gap-y-5 sm:grid-cols-2">
+          {shared && (
+            <SharedDependencyBlock shared={shared} snapshot={snapshot} />
+          )}
+          {gaps.length > 0 && (
+            <AnalysisLimitsBlock>
+              <ul className="mt-2 space-y-2">
+                {gaps.slice(0, MAX_QUOTED_GAPS).map((gap, i) => (
+                  <li key={listItemKey(i)}>
+                    <CertaintyBadge certainty={gap.certainty} />{" "}
+                    {gap.description}
+                  </li>
+                ))}
+              </ul>
+              {unquotedGaps > 0 && (
+                <p className="mt-2">
+                  {unquotedGaps} more{" "}
+                  {unquotedGaps === 1 ? "gap limits" : "gaps limit"} what this
+                  view shows.
+                </p>
+              )}
+            </AnalysisLimitsBlock>
+          )}
+        </div>
       )}
 
-      {!!lore.entryPoints.length && (
-        <section id="entry-points">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-            <Compass className="h-4 w-4" aria-hidden="true" /> Entry Points
-          </h2>
-          <PaginatedList
-            items={lore.entryPoints.map((ep) => (
-              <li key={ep.id} className="flex items-center gap-3 px-6 py-3">
-                <IconTile icon={Compass} variant="supporting" size="sm" />
-                <span className="flex-1 text-sm text-foreground">
-                  <span className="font-medium">{ep.kind}</span>{" "}
-                  <SourceLink location={ep.location} sourceUrl={sourceUrl} />
-                </span>
-                <CertaintyBadge certainty={ep.certainty} />
-              </li>
-            ))}
-            storageKey={`entry-points-page:${snapshot.repository.owner}/${snapshot.repository.name}:overview`}
-            emptyState={
-              <li className="px-6 py-3 text-sm text-muted">
-                No entry points detected.
-              </li>
-            }
-          />
-        </section>
-      )}
-
-      {!!lore.gaps.length && (
-        <section id="gaps">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-            <GapHorizontal className="h-4 w-4" aria-hidden="true" /> Gaps
-          </h2>
-          <GapsList
-            gaps={lore.gaps}
-            storageKey={`gaps-page:${snapshot.repository.owner}/${snapshot.repository.name}:overview`}
-          />
-        </section>
-      )}
+      <p className="border-t border-border pt-4 text-xs text-muted">
+        Source-backed relationships. Area groupings and the choice of starting
+        points are inferred.
+      </p>
     </div>
   );
 }

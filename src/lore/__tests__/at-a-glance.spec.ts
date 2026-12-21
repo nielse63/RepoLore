@@ -6,8 +6,6 @@ import {
 import type {
   EntryPoint,
   Evidence,
-  ExternalDependency,
-  Gap,
   Lore,
   Project,
   StructuralArea,
@@ -47,35 +45,17 @@ const entry = (
 const area = (
   name: string,
   {
-    dependencies = 0,
-    dependents = 0,
-    responsibility,
     projectId = "js-ts",
     entryPointIds = [],
-  }: {
-    dependencies?: number;
-    dependents?: number;
-    responsibility?: string;
-    projectId?: string;
-    entryPointIds?: string[];
-  } = {}
+  }: { projectId?: string; entryPointIds?: string[] } = {}
 ) =>
   ({
     id: name,
     projectId,
     name,
     location: { filePath: name },
-    responsibility,
     entryPointIds,
-    directDependencyIds: Array.from(
-      { length: dependencies },
-      (_, i) => `d${i}`
-    ),
-    directDependentIds: Array.from({ length: dependents }, (_, i) => `r${i}`),
   }) as unknown as StructuralArea;
-
-const dependency = (scope: ExternalDependency["scope"]) =>
-  ({ scope }) as ExternalDependency;
 
 const lore = (overrides: Partial<Lore> = {}) =>
   ({
@@ -83,8 +63,6 @@ const lore = (overrides: Partial<Lore> = {}) =>
     projects: [project()],
     structuralAreas: [],
     entryPoints: [],
-    externalDependencies: [],
-    gaps: [],
     ...overrides,
   }) as Lore;
 
@@ -135,13 +113,8 @@ const MIXED_PROJECTS = [
 ];
 
 describe("buildAtAGlance", () => {
-  it("returns at most four lines, in kind → entry → areas → counts order", () => {
-    expect(buildAtAGlance(lore()).map((l) => l.id)).toEqual([
-      "kind",
-      "entry",
-      "areas",
-      "counts",
-    ]);
+  it("returns two lines, kind then entry", () => {
+    expect(buildAtAGlance(lore()).map((l) => l.id)).toEqual(["kind", "entry"]);
   });
 
   describe("kind line", () => {
@@ -331,7 +304,7 @@ describe("buildAtAGlance", () => {
       );
     });
 
-    it("links further starting entry points to the Entry Points list, badging only the one it names", () => {
+    it("links further starting entry points to Architecture's Entry Points list, badging only the one it names", () => {
       const entryPoints = Array.from({ length: 300 }, (_, i) =>
         entry("bootstrap", `scripts/s${i}.py`)
       );
@@ -343,7 +316,7 @@ describe("buildAtAGlance", () => {
       );
       expect(parts.at(-1)).toEqual({
         type: "anchor",
-        href: "#entry-points",
+        href: "/lore/axios/axios/architecture#entry-points",
         text: "299 more",
       });
     });
@@ -378,86 +351,6 @@ describe("buildAtAGlance", () => {
       });
       expect(line(l, "entry")).toBe(
         "\nThe TypeScript project's declared public entry point is src/index.ts [detected]\nThe Python project: no bootstrap, command-line, library, or runtime entry point was detected [unknown]"
-      );
-    });
-  });
-
-  describe("areas line", () => {
-    it("names the top three implementation areas by detected relationships, with their counts", () => {
-      const structuralAreas = [
-        area("."),
-        area("docs"),
-        area("lib", { dependencies: 6, dependents: 6 }),
-        area("lib/adapters", { dependencies: 7, dependents: 1 }),
-        area("lib/core", { dependencies: 4, dependents: 9 }),
-        area("lib/helpers", { dependencies: 2, dependents: 9 }),
-        area("test", { dependencies: 20, responsibility: "Tests" }),
-      ];
-      expect(line(lore({ structuralAreas }), "areas")).toBe(
-        "The areas with the most detected direct relationships (depends on + imported by) are lib/core (13), lib (12) and lib/helpers (11)."
-      );
-    });
-
-    it("doesn't name an area with no detected relationships", () => {
-      const structuralAreas = [area("src", { dependents: 1 }), area("docs")];
-      expect(line(lore({ structuralAreas }), "areas")).toBe(
-        "The area with the most detected direct relationships (depends on + imported by) is src (1)."
-      );
-    });
-
-    it("says no relationships were detected rather than ranking unrelated areas", () => {
-      const structuralAreas = [area("src"), area("lib")];
-      expect(line(lore({ structuralAreas }), "areas")).toBe(
-        "No direct relationships between major areas were detected [unknown]"
-      );
-    });
-
-    it("doesn't claim no relationships were detected when only test areas have them", () => {
-      const structuralAreas = [
-        area("src"),
-        area("test", { dependencies: 3, responsibility: "Tests" }),
-      ];
-      expect(line(lore({ structuralAreas }), "areas")).toBe(
-        "No direct relationships of implementation areas were detected [unknown]"
-      );
-    });
-
-    it("says no major areas were identified when only the root area exists", () => {
-      expect(line(lore({ structuralAreas: [area(".")] }), "areas")).toBe(
-        "No major areas were identified [unknown]"
-      );
-    });
-  });
-
-  describe("counts line", () => {
-    it("counts major areas, external dependencies by production scope, and gaps", () => {
-      const l = lore({
-        structuralAreas: [area("."), area("lib"), area("test")],
-        externalDependencies: [
-          dependency("direct"),
-          dependency("dev"),
-          dependency("dev"),
-          dependency("peer"),
-        ],
-        gaps: [{} as Gap, {} as Gap],
-      });
-      expect(line(l, "counts")).toBe(
-        "2 major areas · 4 external dependencies (1 production) · 2 recorded gaps View gaps"
-      );
-      expect(
-        buildAtAGlance(l)
-          .find((x) => x.id === "counts")!
-          .parts.find((p) => p.type === "anchor")
-      ).toEqual({ type: "anchor", href: "#gaps", text: "View gaps" });
-    });
-
-    it("uses singular forms and omits the gaps link when there are no gaps", () => {
-      const l = lore({
-        structuralAreas: [area("lib")],
-        externalDependencies: [dependency("direct")],
-      });
-      expect(line(l, "counts")).toBe(
-        "1 major area · 1 external dependency (1 production) · 0 recorded gaps"
       );
     });
   });

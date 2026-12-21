@@ -392,13 +392,13 @@ test.describe("Architecture page", () => {
   });
 });
 
-test("the diagram also renders on the Overview page's How Areas Connect section", async ({
+test("the diagram also renders on the Overview page's How the pieces connect section", async ({
   page,
 }) => {
   await page.goto(repoUrl);
 
   await expect(
-    page.getByRole("heading", { name: "How Areas Connect" })
+    page.getByRole("heading", { name: "How the pieces connect" })
   ).toBeVisible();
   await expect(page.locator(".react-flow__node")).toHaveCount(3);
 });
@@ -761,7 +761,7 @@ test.describe("above the default subset and the size ceiling", () => {
   }) => {
     await page.goto(manyAreasUrl);
     await expect(
-      page.getByRole("heading", { name: "How Areas Connect" })
+      page.getByRole("heading", { name: "How the pieces connect" })
     ).toBeVisible();
     await expect(page.locator(".react-flow__node")).toHaveCount(8);
 

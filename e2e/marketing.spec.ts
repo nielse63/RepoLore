@@ -77,7 +77,7 @@ test("Repo Lore's own test fixture renders but is noindex and unlisted (issue #4
   page,
 }) => {
   await page.goto(repoUrl);
-  await expect(page.locator("#major-areas h3").first()).toBeVisible();
+  await expect(page.locator("#start-here")).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
     "content",
     "noindex, follow"
@@ -129,7 +129,7 @@ test("a submission redirect reports the run's outcome once and strips the marker
 
   await page.reload();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Overview" })
+    page.getByRole("heading", { level: 1, name: "Start with the big picture." })
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -168,7 +168,7 @@ test("the home page shows example Lores and links to /explore", async ({
   await expect(page).toHaveURL(/\/explore$/);
 });
 
-test("/explore's Major Area count matches the areas the Overview lists", async ({
+test("/explore's Major Area count matches the areas the Systems page lists", async ({
   page,
 }) => {
   await page.goto("/explore");
@@ -177,18 +177,7 @@ test("/explore's Major Area count matches the areas the Overview lists", async (
   });
   const match = (await card.textContent())?.match(/(\d+) major areas?/);
   expect(match).not.toBeNull();
-  const listed = Number(match![1]);
 
-  // The Overview paginates its Major Areas 6 per page, and an out-of-range
-  // `?page=` shows the last page, so the total is every full page plus that one.
-  await page.goto(`${indexableUrl}?page=9999`);
-  const lastPage = Number(
-    await page
-      .locator("#major-areas")
-      .getByRole("navigation", { name: "Pagination" })
-      .locator('[aria-current="page"]')
-      .textContent()
-  );
-  const onLastPage = await page.locator("#major-areas h3").count();
-  expect((lastPage - 1) * 6 + onLastPage).toBe(listed);
+  await page.goto(`${indexableUrl}/systems`);
+  await expect(page.getByText(`${match![1]} systems identified`)).toBeVisible();
 });

@@ -48,9 +48,18 @@ After reading the issue and before reproducing or editing anything, start a fres
 
 5. Confirm with `git branch --show-current`, and tell the user the branch name and the `dev` commit it starts from. Keep the branch local; do not push it.
 
-### Resolve ambiguity
+### Ask clarifying questions
 
-Ask focused questions when the answer materially changes correctness, scope, or a necessary test oracle and cannot be found in the repository or issue. Batch related questions. Continue independent investigation while awaiting answers. Resolve consequential ambiguity before implementing behavior that depends on it. Do not require approval of a routine implementation plan.
+Ask the user every clarifying question needed to resolve the issue correctly. There is no limit on the number of questions or rounds, and this takes precedence over general guidance to minimize questions. When unsure whether something needs clarifying, ask rather than guess.
+
+- Look first: check the issue, comments, code, tests, and docs, and ask only what they do not settle. If sources conflict, say so and ask which one governs.
+- Ask about anything unclear in the expected behavior, acceptance criteria, scope, affected paths, edge cases, UI or copy, reproduction details, test expectations, or the choice between fixes with different tradeoffs.
+- Use `AskUserQuestion` when available, batching related questions. Make each question self-contained: include the relevant finding, the realistic options, and your recommendation if you have one.
+- Ask as soon as a question arises, at any stage, including during implementation and testing. After reading the issue and again before implementing, check for open questions and ask them.
+- While waiting, continue only work that does not depend on the answer. Do not implement, or post a diagnosis that relies on, an unanswered question. Do not treat silence as agreement or replace an answer with an assumption.
+- If an answer is incomplete or raises new questions, follow up. Record the answers and any decisions they settled in the final report.
+
+Do not ask for approval of a routine implementation plan or for facts you can verify yourself.
 
 ## Revalidate the issue
 
