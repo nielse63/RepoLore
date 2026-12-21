@@ -37,14 +37,20 @@ test.beforeEach(async ({ page }) => {
   ).toBeHidden();
 });
 
-test("the Overview lists a nested test directory as one Major Area, not one per sample case", async ({
+test("the Architecture page lists a nested test directory as one Major Area, not one per sample case", async ({
   page,
 }) => {
-  await page.goto(repoUrl);
+  await page.goto(architectureUrl);
 
   // Ranked order (issue #48): implementation areas by relationships, then
   // the Tests area last.
-  await expect(page.locator("#major-areas h3")).toHaveText([
+  await expect(
+    page
+      .getByRole("heading", { name: "Major Areas" })
+      .locator("xpath=..")
+      .getByRole("listitem")
+      .getByRole("link")
+  ).toHaveText([
     /^\/packages\/core\/src\s/,
     /^\/packages\/test\s/,
     /^\/packages\/core\/tests\s/,

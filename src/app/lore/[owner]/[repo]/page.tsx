@@ -4,7 +4,6 @@ import { AreaMapFrame } from "@/components/lore-shell/AreaMapFrame";
 import { FailedRunPanel } from "@/components/lore-shell/FailedRunPanel";
 import { OverviewContent } from "@/components/lore-shell/OverviewContent";
 import { getLatestAnalysisRunForRepo } from "@/db/analysis-runs";
-import { githubBlobUrl, githubTreeUrl } from "@/github/urls";
 import {
   indexabilityFactsFromRun,
   isIndexableLore,
@@ -15,7 +14,6 @@ import {
   loreOverviewDescription,
   loreOverviewTitle,
 } from "@/lib/route-metadata";
-import type { SourceLocation } from "@/lore/model";
 import type { Metadata } from "next";
 
 export async function generateMetadata({
@@ -51,12 +49,9 @@ export default async function LorePage({
   searchParams,
 }: {
   params: Promise<{ owner: string; repo: string }>;
-  searchParams: Promise<{
-    submitted?: string | string[];
-    page?: string | string[];
-  }>;
+  searchParams: Promise<{ submitted?: string | string[] }>;
 }) {
-  const [{ owner, repo }, { submitted, page }] = await Promise.all([
+  const [{ owner, repo }, { submitted }] = await Promise.all([
     params,
     searchParams,
   ]);
@@ -80,22 +75,11 @@ export default async function LorePage({
     );
   }
 
-  const lore = run.result;
-  const sourceUrl = (location: SourceLocation) =>
-    githubBlobUrl(owner, repo, lore.snapshot.commitSha, location);
-  const areaUrl = (location: SourceLocation) =>
-    githubTreeUrl(owner, repo, lore.snapshot.commitSha, location);
-
   return (
     <>
       {outcomeEvent}
       <AreaMapFrame>
-        <OverviewContent
-          lore={lore}
-          sourceUrl={sourceUrl}
-          areaUrl={areaUrl}
-          majorAreasPage={page}
-        />
+        <OverviewContent lore={run.result} />
       </AreaMapFrame>
     </>
   );

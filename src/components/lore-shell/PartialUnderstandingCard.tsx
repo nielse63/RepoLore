@@ -1,11 +1,12 @@
 "use client";
 
+import { useLoreShell } from "@/components/lore-shell/LoreShellContext";
 import { Card } from "@/components/ui/Card";
 import { TriangleAlert, X } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 
 export function PartialUnderstandingCard({ gapsCount }: { gapsCount: number }) {
+  const { openDialog } = useLoreShell();
   const [dismissed, setDismissed] = useState(false);
   if (dismissed) return null;
 
@@ -34,12 +35,13 @@ export function PartialUnderstandingCard({ gapsCount }: { gapsCount: number }) {
               } while analyzing this repository, so some conclusions may be incomplete.`}
         </p>
         {gapsCount > 0 && (
-          <Link
-            href="#gaps"
-            className="mt-2 inline-block text-sm font-medium text-primary hover:underline"
+          <button
+            type="button"
+            onClick={(event) => openDialog("analysis", event.currentTarget)}
+            className="mt-2 text-sm font-medium text-primary hover:underline"
           >
-            View gaps →
-          </Link>
+            View gaps <span aria-hidden="true">→</span>
+          </button>
         )}
       </Card>
     </section>

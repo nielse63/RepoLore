@@ -6,7 +6,7 @@ import { classifySystem } from "./system-classification";
  * (`"."` — files with no directory of their own, e.g. root-level config),
  * which adds no orientation value as its own area. Every page and every
  * count (meta descriptions, Open Graph cards, `/explore`, indexability)
- * uses this so none can disagree with what the Overview lists. The
+ * uses this so none can disagree. The
  * `analysis_runs.major_area_count` generated column (migration 0006) mirrors
  * it, so changing this rule needs a migration that redefines that column.
  *

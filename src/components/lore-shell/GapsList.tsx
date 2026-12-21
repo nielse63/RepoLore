@@ -15,7 +15,7 @@ export interface GapsListProps {
   storageKey: string;
 }
 
-/** Paginated gaps list, shared by the Overview and Architecture pages. */
+/** Architecture's paginated gaps list. */
 export function GapsList({ gaps, storageKey }: GapsListProps) {
   if (gaps.length === 0) {
     return <p className="text-sm text-muted">None.</p>;

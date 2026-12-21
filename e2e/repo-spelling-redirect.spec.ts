@@ -15,7 +15,9 @@ test("a case-variant Overview URL redirects to the stored spelling's Lore", asyn
 }) => {
   await page.goto("/lore/NIELSE63/repolore");
   await expect(page).toHaveURL(new RegExp(`/lore/${stored}$`));
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Start with the big picture." })
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: /hasn't been analyzed yet/ })
   ).toHaveCount(0);
@@ -36,5 +38,7 @@ test("a swapped GitHub URL with different case lands on the stored spelling's Lo
 }) => {
   await page.goto("/nielse63/repolore");
   await expect(page).toHaveURL(new RegExp(`/lore/${stored}$`));
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Start with the big picture." })
+  ).toBeVisible();
 });
