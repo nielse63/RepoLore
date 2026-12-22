@@ -9,3 +9,11 @@ export function formatPath(path: string): string {
   if (path === ".") return "/";
   return path.startsWith("/") ? path : `/${path}`;
 }
+
+/**
+ * An area's own directory name for display, e.g. "utils" for "src/utils" —
+ * the label on its map node and its Architecture inventory row.
+ */
+export function formatAreaLabel(name: string): string {
+  return formatPath(name).split("/").filter(Boolean).at(-1) ?? "/";
+}

@@ -29,7 +29,7 @@ test("a case-variant subpage URL redirects to the same subpage of the stored spe
   await page.goto("/lore/nielse63/repolore/architecture");
   await expect(page).toHaveURL(new RegExp(`/lore/${stored}/architecture$`));
   await expect(
-    page.getByRole("heading", { name: "Architecture", level: 1 })
+    page.getByRole("heading", { name: "Follow the connections.", level: 1 })
   ).toBeVisible();
 });
 

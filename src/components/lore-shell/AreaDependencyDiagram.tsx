@@ -1,6 +1,6 @@
 "use client";
 
-import { AreaInspector } from "@/components/lore-shell/AreaInspector";
+import { SelectedAreaInspector } from "@/components/lore-shell/AreaInspector";
 import { useAreaMapInspector } from "@/components/lore-shell/AreaMapFrame";
 import {
   MAX_ZOOM,
@@ -9,13 +9,12 @@ import {
 import { Button } from "@/components/ui/Button";
 import { githubTreeUrl } from "@/github/urls";
 import { cn } from "@/lib/cn";
-import { formatPath } from "@/lib/format-path";
+import { formatAreaLabel, formatPath } from "@/lib/format-path";
 import {
   areaEdgeId,
   areaNeighborhood,
   DEFAULT_DIAGRAM_AREAS,
   deriveProductionAreaDiagramLayout,
-  deriveProductionAreaGraph,
   MAX_DIAGRAM_AREAS,
   smoothEdgePath,
   type AreaDiagramLayout,
@@ -39,7 +38,6 @@ import {
 import "@xyflow/react/dist/style.css";
 import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 
 type ResponsibilityVariant = "core" | "supporting" | "data" | "neutral";
 
@@ -114,11 +112,6 @@ interface AreaNodeData extends Record<string, unknown> {
   onSelect: (id: EntityId, trigger: HTMLElement) => void;
 }
 
-/** An area's own directory name, e.g. "utils" for "src/utils". */
-function areaLabel(name: string) {
-  return formatPath(name).split("/").filter(Boolean).at(-1) ?? "/";
-}
-
 function AreaNode({ id, data }: NodeProps<Node<AreaNodeData>>) {
   const style =
     VARIANT_CLASSES[responsibilityStyle(data.responsibility).variant];
@@ -145,7 +138,7 @@ function AreaNode({ id, data }: NodeProps<Node<AreaNodeData>>) {
         )}
       >
         <span className={cn("w-full truncate text-sm font-semibold", fg)}>
-          {areaLabel(data.name)}
+          {formatAreaLabel(data.name)}
         </span>
         <span className={cn("w-full truncate font-mono text-xs", fg)}>
           {formatPath(data.name)}
@@ -218,7 +211,7 @@ export interface AreaDependencyDiagramProps {
   // area-rolled-up `AreaRelationship[]` — this diagram derives its own
   // production-only area edges from these via
   // `deriveProductionAreaRelationships`, excluding test files. Other views
-  // of the same area relationships (e.g. the "Component Connections" table)
+  // of the same area relationships (e.g. the Dependencies page's Internal table)
   // keep using the full, test-inclusive `deriveAreaRelationships` output.
   relationships: Relationship[];
   // A client component can't accept a function prop from a server
@@ -402,12 +395,12 @@ function AreaMapNotes({
             ? `Showing this system and ${layout.nodes.length - 1} of its ${layout.connectedAreaCount - 1} connected neighbors, in Major Areas order.`
             : `Showing ${layout.nodes.length} of ${layout.connectedAreaCount} connected areas, in Major Areas order.`}{" "}
           Arrows include only imports resolved to a file in this repository;
-          unresolved or dynamic imports are Unknown. Full list:{" "}
+          unresolved or dynamic imports are Unknown. Every area:{" "}
           <Link
-            href={`/lore/${owner}/${repo}/architecture#component-connections`}
+            href={`/lore/${owner}/${repo}/architecture#explore-areas`}
             className="font-medium text-primary hover:underline"
           >
-            Component Connections
+            Explore an area
           </Link>
           .
         </p>
@@ -500,7 +493,7 @@ export function AreaDependencyDiagram({
   commitSha,
   pinnedAreaId,
 }: AreaDependencyDiagramProps) {
-  const { inspector, slot } = useAreaMapInspector();
+  const { inspector } = useAreaMapInspector();
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // On by default (GitHub issue #79): selecting an area focuses on it.
@@ -511,10 +504,6 @@ export function AreaDependencyDiagram({
     Edge<AreaEdgeData>
   > | null>(null);
 
-  const graph = useMemo(
-    () => deriveProductionAreaGraph(areas, relationships),
-    [areas, relationships]
-  );
   // The same function each page gates on, so the gate and what renders
   // can't disagree.
   const layout = useMemo(
@@ -548,9 +537,6 @@ export function AreaDependencyDiagram({
 
   if (!layout) return null;
 
-  const selectedArea = graph.productionAreas.find(
-    (area) => area.id === inspectedId
-  );
   const height = expanded
     ? "max(640px, calc(100dvh - 10rem))"
     : Math.min(Math.max(layout.height + 80, 320), 600);
@@ -628,21 +614,14 @@ export function AreaDependencyDiagram({
         repo={repo}
         commitSha={commitSha}
       />
-      {slot &&
-        selectedArea &&
-        createPortal(
-          <AreaInspector
-            inspector={inspector}
-            area={selectedArea}
-            areas={graph.productionAreas}
-            relationships={graph.productionRelationships}
-            shownIds={new Set(layout.nodes.map((node) => node.id))}
-            owner={owner}
-            repo={repo}
-            commitSha={commitSha}
-          />,
-          slot
-        )}
+      <SelectedAreaInspector
+        areas={areas}
+        relationships={relationships}
+        shownIds={new Set(layout.nodes.map((node) => node.id))}
+        owner={owner}
+        repo={repo}
+        commitSha={commitSha}
+      />
     </div>
   );
 }

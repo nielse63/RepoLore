@@ -66,7 +66,7 @@ export function deriveAreaRelationships(
  * `__tests__/foo.test.ts` sitting in an otherwise-production area) imports
  * something in another area is excluded, rather than misrepresented as a
  * production dependency. Other consumers of area relationships (the
- * "Component Connections" table) intentionally keep using
+ * Dependencies page's Internal table) intentionally keep using
  * `deriveAreaRelationships` and its full, test-inclusive picture.
  */
 export function deriveProductionAreaRelationships(

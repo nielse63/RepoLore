@@ -729,11 +729,8 @@ test.describe("above the default subset and the size ceiling", () => {
       )
     ).toBeVisible();
     await expect(
-      diagram.getByRole("link", { name: "Component Connections" })
-    ).toHaveAttribute(
-      "href",
-      `${manyAreasUrl}/architecture#component-connections`
-    );
+      diagram.getByRole("link", { name: "Explore an area" })
+    ).toHaveAttribute("href", `${manyAreasUrl}/architecture#explore-areas`);
     await expect(
       diagram.getByText("1 area has no detected production relationships.")
     ).toBeVisible();
