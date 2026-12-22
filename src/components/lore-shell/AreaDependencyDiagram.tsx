@@ -556,12 +556,11 @@ export function AreaDependencyDiagram({
     : Math.min(Math.max(layout.height + 80, 320), 600);
 
   return (
-    <div
-      id="area-dependency-diagram"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && selectedId) close();
-      }}
-    >
+    // No Escape handler here: `LoreInspector` closes on Escape and returns
+    // focus to the opener. One here would also catch Escape from the
+    // inspector, which React bubbles through the portal, and close it first,
+    // unmounting the inspector's listener before it could restore focus.
+    <div id="area-dependency-diagram">
       <AreaMapControls
         connectedAreaCount={layout.connectedAreaCount}
         hasSelection={!!selectedId}

@@ -332,12 +332,18 @@ test.describe("Architecture page", () => {
       "true"
     );
 
+    // Escape from inside the inspector closes it and returns focus to the
+    // node that opened it.
+    await inspector(page)
+      .getByRole("button", { name: "Close inspector" })
+      .focus();
     await page.keyboard.press("Escape");
     await expect(areaNode(page, "/src")).toHaveAttribute(
       "aria-pressed",
       "false"
     );
     await expect(inspector(page)).toHaveCount(0);
+    await expect(areaNode(page, "/src")).toBeFocused();
   });
 
   test("Expand map gives the map more room and keeps the selection", async ({
