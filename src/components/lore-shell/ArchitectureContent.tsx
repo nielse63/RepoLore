@@ -6,6 +6,7 @@ import { PaginatedList } from "@/components/lore-shell/PaginatedList";
 import { CertaintyBadge } from "@/components/ui/CertaintyBadge";
 import { SourceLink } from "@/components/ui/SourceLink";
 import { deriveProductionAreaDiagramLayout } from "@/lore/area-diagram-layout";
+import { noMapMessage } from "@/lore/area-inspection";
 import {
   majorAreasOf,
   majorAreasOrderNote,
@@ -105,9 +106,7 @@ export function ArchitectureContent({
           />
         ) : (
           <>
-            <p className="text-sm text-muted">
-              Not enough connected areas were detected to draw a map.
-            </p>
+            <p className="text-sm text-muted">{noMapMessage(majorAreas)}</p>
             <SelectedAreaInspector
               areas={majorAreas}
               relationships={lore.relationships}

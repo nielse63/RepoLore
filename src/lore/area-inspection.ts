@@ -83,3 +83,14 @@ export function areaReadingReason(
       : `${facts.slice(0, -1).join(", ")} and ${facts.at(-1)}`;
   return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
 }
+
+/**
+ * What a page says in place of the area map when there's none to draw. A
+ * run persisted before `productionFilePaths` existed has no production
+ * imports to draw at all, which is Unknown, not "not enough detected".
+ */
+export function noMapMessage(areas: StructuralArea[]): string {
+  return areas.some((area) => area.productionFilePaths === undefined)
+    ? "This analysis predates the production/test file split, so the imports between areas are unknown; re-analyze to draw the map."
+    : "Not enough connected areas were detected to draw a map.";
+}

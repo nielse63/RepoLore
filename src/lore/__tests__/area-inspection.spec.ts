@@ -1,4 +1,8 @@
-import { areaNeighbors, areaReadingReason } from "../area-inspection";
+import {
+  areaNeighbors,
+  areaReadingReason,
+  noMapMessage,
+} from "../area-inspection";
 import type { AreaRelationship } from "../area-relationships";
 import type { StructuralArea } from "../model";
 
@@ -104,6 +108,24 @@ describe("areaReadingReason", () => {
       areaReadingReason(legacy as unknown as StructuralArea, neighbors(0, 0))
     ).toBe(
       "This analysis predates the production/test file split, so its production imports are unknown; re-analyze to see them."
+    );
+  });
+});
+
+describe("noMapMessage", () => {
+  it("says not enough connected areas were detected", () => {
+    expect(noMapMessage([area("src"), area("lib")])).toBe(
+      "Not enough connected areas were detected to draw a map."
+    );
+  });
+
+  it("calls the imports unknown for a run without productionFilePaths", () => {
+    const legacy = {
+      ...area("lib"),
+      productionFilePaths: undefined,
+    } as unknown as StructuralArea;
+    expect(noMapMessage([area("src"), legacy])).toMatch(
+      /^This analysis predates the production\/test file split/
     );
   });
 });
