@@ -43,18 +43,14 @@ test("the Architecture page lists a nested test directory as one Major Area, not
   await page.goto(architectureUrl);
 
   // Ranked order (issue #48): implementation areas by relationships, then
-  // the Tests area last.
-  await expect(
-    page
-      .getByRole("heading", { name: "Major Areas" })
-      .locator("xpath=..")
-      .getByRole("listitem")
-      .getByRole("link")
-  ).toHaveText([
-    /^\/packages\/core\/src\s/,
-    /^\/packages\/test\s/,
-    /^\/packages\/core\/tests\s/,
+  // the Tests area last. Each row's button names the area, then its path.
+  const rows = page.locator("#explore-areas").getByRole("listitem");
+  await expect(rows.getByRole("button")).toHaveText([
+    /\/packages\/core\/src$/,
+    /\/packages\/test$/,
+    /\/packages\/core\/tests$/,
   ]);
+  await expect(rows.last()).toContainText("Tests / test support");
 });
 
 test("the Systems page classifies the nested test directory as Tests", async ({
@@ -140,9 +136,17 @@ test("a test's helper in the nested test directory isn't reported as the impleme
 test("a test that imports only a nested test helper gets a gap saying why it has no subject", async ({
   page,
 }) => {
+  // Every gap is listed in the Analysis dialog (GitHub issue #86 took the
+  // duplicate Gaps section off Architecture).
   await page.goto(architectureUrl);
+  await expect(page.locator("#gaps")).toHaveCount(0);
+  await page.getByRole("button", { name: "Analysis", exact: true }).click();
 
-  await expect(page.locator("#gaps")).toContainText(
+  await expect(
+    page
+      .getByRole("dialog", { name: "Analysis details" })
+      .getByRole("list", { name: "Recorded gaps" })
+  ).toContainText(
     "Could not determine which implementation file 'packages/core/tests/runtime/render.test.js' tests: its local imports resolve only to test-suite files (e.g. 'packages/core/tests/runtime/helpers.js', under a test directory)"
   );
 });

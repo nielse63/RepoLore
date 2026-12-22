@@ -12,8 +12,8 @@ import type {
 /**
  * Above this many nodes, a layered diagram stops being readable at a glance
  * (see ADR-0009), so even "Show all areas" shows at most this many connected
- * areas, and the caller's caption points to the full Component Connections
- * table.
+ * areas, and the caller's caption points to Architecture's full "Explore an
+ * area" inventory.
  */
 export const MAX_DIAGRAM_AREAS = 30;
 

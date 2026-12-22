@@ -7,8 +7,8 @@ import type { AreaRelationship } from "@/lore/area-relationships";
 import type { SourceLocation } from "@/lore/model";
 
 /**
- * Area → "Depends on" table shared by Architecture's Component Connections
- * and Dependencies' internal tab, paginated (see `PaginatedTable`) with the
+ * Area → "Depends on" table for the Dependencies page's Internal tab,
+ * paginated (see `PaginatedTable`) with the
  * page remembered per `storageKey`. Every edge is `detected` (see
  * `deriveAreaRelationships`), so certainty is constant per row.
  */

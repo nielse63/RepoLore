@@ -14,11 +14,6 @@ import { expect, test } from "./coverage";
 const repoUrl = "/lore/nielse63/RepoLore";
 const ORDER_NOTE =
   "Ordered by detected direct relationships (depends on + imported by), then entry points, then name; tests and tooling configuration are listed last.";
-const NON_PRIMARY = new Set([
-  "Tests",
-  "Test fixtures/support data",
-  "Build/tooling configuration",
-]);
 
 interface ListedArea {
   name: string;
@@ -39,30 +34,25 @@ function expectRanked(areas: ListedArea[]) {
 }
 
 /**
- * Reads the areas behind Architecture rows from what each one displays: its name link, its description (the responsibility, when
- * one was detected), and its "Depends on" / "Imported By" counts.
+ * Reads the areas behind Architecture's "Explore an area" rows from what
+ * each one displays: its path, its inferred role, and its "Depends on" /
+ * "Imported by" counts.
  */
-async function listedAreas(nameLinks: Locator): Promise<ListedArea[]> {
-  return nameLinks.evaluateAll(
-    (links, nonPrimary) =>
-      links.map((link) => {
-        const item = link.closest(":has(> dl)")!;
-        const count = (label: string) =>
-          Number(
-            [...item.querySelectorAll("dt")].find(
-              (dt) => dt.textContent === label
-            )?.nextElementSibling?.textContent
-          );
-        return {
-          // Drop `SourceLink`'s screen-reader-only new-tab suffix.
-          name: (link.textContent ?? "").replace(" (opens in a new tab)", ""),
-          nonPrimary: nonPrimary.includes(
-            item.querySelector("p")?.textContent ?? ""
-          ),
-          relationships: count("Depends on") + count("Imported By"),
-        };
-      }),
-    [...NON_PRIMARY]
+async function listedAreas(rows: Locator): Promise<ListedArea[]> {
+  return rows.evaluateAll((items) =>
+    items.map((item) => {
+      const count = (label: string) =>
+        Number(
+          [...item.querySelectorAll("dt")].find(
+            (dt) => dt.textContent === label
+          )?.nextElementSibling?.textContent
+        );
+      return {
+        name: item.querySelector("button .font-mono")?.textContent ?? "",
+        nonPrimary: !item.textContent!.includes("Implementation area"),
+        relationships: count("Depends on") + count("Imported by"),
+      };
+    })
   );
 }
 
@@ -137,13 +127,11 @@ test("the Systems list is ranked the same way, and filtering keeps that order", 
   ).toBeVisible();
 });
 
-test("the Architecture page's Major Areas list is ranked the same way, tests last, across every page", async ({
+test("the Architecture page's area inventory is ranked the same way, tests last, across every page", async ({
   page,
 }) => {
   await page.goto(`${repoUrl}/architecture`);
-  const list = page
-    .getByRole("heading", { name: "Major Areas" })
-    .locator("xpath=..");
+  const list = page.locator("#explore-areas");
   await expect(list).toContainText(ORDER_NOTE);
 
   const pageButtons = list
@@ -152,12 +140,13 @@ test("the Architecture page's Major Areas list is ranked the same way, tests las
   const pageCount = await pageButtons.count();
   expect(pageCount).toBeGreaterThan(1);
 
-  const nameLinks = list.locator("li:has(> dl)").getByRole("link");
+  // Area rows only, not the pagination controls' items.
+  const rows = list.locator("li:has(dl)");
   const areas: ListedArea[] = [];
   for (let n = 0; n < pageCount; n++) {
     await pageButtons.nth(n).click();
     await expect(pageButtons.nth(n)).toHaveAttribute("aria-current", "page");
-    areas.push(...(await listedAreas(nameLinks)));
+    areas.push(...(await listedAreas(rows)));
   }
 
   expect(areas[0]).toMatchObject({ nonPrimary: false });

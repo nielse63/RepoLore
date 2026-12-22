@@ -2,7 +2,7 @@ import { ArchitectureContent } from "@/components/lore-shell/ArchitectureContent
 import { AreaMapFrame } from "@/components/lore-shell/AreaMapFrame";
 import { FailedRunPanel } from "@/components/lore-shell/FailedRunPanel";
 import { getLatestAnalysisRunForRepo } from "@/db/analysis-runs";
-import { githubBlobUrl, githubTreeUrl } from "@/github/urls";
+import { githubBlobUrl } from "@/github/urls";
 import { redirectToStoredSpelling } from "@/lib/redirect-to-stored-spelling";
 import { buildLoreMetadata, loreRouteTitle } from "@/lib/route-metadata";
 import type { SourceLocation } from "@/lore/model";
@@ -47,17 +47,10 @@ export default async function ArchitecturePage({
   const lore = run.result;
   const sourceUrl = (location: SourceLocation) =>
     githubBlobUrl(owner, repo, lore.snapshot.commitSha, location);
-  const areaUrl = (location: SourceLocation) =>
-    githubTreeUrl(owner, repo, lore.snapshot.commitSha, location);
 
   return (
     <AreaMapFrame>
-      <ArchitectureContent
-        lore={lore}
-        repo={repo}
-        sourceUrl={sourceUrl}
-        areaUrl={areaUrl}
-      />
+      <ArchitectureContent lore={lore} repo={repo} sourceUrl={sourceUrl} />
     </AreaMapFrame>
   );
 }
