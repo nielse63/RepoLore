@@ -402,6 +402,14 @@ function AreaMapNotes({
           >
             Explore an area
           </Link>
+          . Every detected import between areas, including test files: the
+          Internal tab on{" "}
+          <Link
+            href={`/lore/${owner}/${repo}/dependencies`}
+            className="font-medium text-primary hover:underline"
+          >
+            Dependencies
+          </Link>
           .
         </p>
       )}

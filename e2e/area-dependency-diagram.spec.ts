@@ -732,6 +732,9 @@ test.describe("above the default subset and the size ceiling", () => {
       diagram.getByRole("link", { name: "Explore an area" })
     ).toHaveAttribute("href", `${manyAreasUrl}/architecture#explore-areas`);
     await expect(
+      diagram.getByRole("link", { name: "Dependencies" })
+    ).toHaveAttribute("href", `${manyAreasUrl}/dependencies`);
+    await expect(
       diagram.getByText("1 area has no detected production relationships.")
     ).toBeVisible();
     await expect(
