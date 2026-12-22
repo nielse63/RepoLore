@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+#
+# Manual release: fast-forwards `main` to `dev`, tags that commit `vX.Y.Z`,
+# pushes the tag, `main` and `dev` together, then creates a GitHub release
+# for the tag. Afterwards `main` and `dev` point at the same commit, so they
+# have no code difference and the tag is reachable from both.
+#
+# The tag is pushed in the same (atomic) push as `main`, so release.yml sees
+# the commit is already tagged and skips its automatic patch bump.
+#
+# Usage:
+#   .bin/release --patch | --minor | --major
+#   .bin/release --version 1.2.3
+# Options:
+#   --dry-run   run every check and print the plan without changing anything
+#   --yes       skip the confirmation prompt
+#
+# The latest tag is read from origin, like scripts/release.ts. Requires the
+# `gh` CLI, authenticated with push access. Works from any branch: it
+# releases origin's `dev`, never the branch you're on, and returns you to
+# your branch when it's done.
+
+set -euo pipefail
+
+readonly REMOTE="origin"
+readonly DEV="dev"
+readonly MAIN="main"
+
+die() {
+  echo "release: $*" >&2
+  exit 1
+}
+
+usage() {
+  sed -n '3,21s/^# \{0,1\}//p' "$0"
+}
+
+# --- Arguments ---------------------------------------------------------------
+
+bump=""
+requested=""
+dry_run=false
+assume_yes=false
+modes=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --patch | --minor | --major)
+      bump="${1#--}"
+      modes=$((modes + 1))
+      ;;
+    --version)
+      [[ $# -ge 2 && -n "$2" ]] || die "--version needs a value, e.g. --version 1.2.3"
+      requested="$2"
+      modes=$((modes + 1))
+      shift
+      ;;
+    --version=*)
+      requested="${1#--version=}"
+      modes=$((modes + 1))
+      ;;
+    --dry-run) dry_run=true ;;
+    --yes | -y) assume_yes=true ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown argument: $1 (see --help)" ;;
+  esac
+  shift
+done
+
+[[ $modes -eq 1 ]] || die "pass exactly one of --major, --minor, --patch, or --version <x.y.z>"
+
+# --- Semver helpers (mirror src/lib/release-version.ts) ----------------------
+
+readonly SEMVER='^v?([0-9]+)\.([0-9]+)\.([0-9]+)$'
+
+# Prints "major minor patch" for a vX.Y.Z / X.Y.Z string; fails otherwise.
+parse_version() {
+  [[ "$1" =~ $SEMVER ]] || return 1
+  echo "$((10#${BASH_REMATCH[1]})) $((10#${BASH_REMATCH[2]})) $((10#${BASH_REMATCH[3]}))"
+}
+
+# Exit status 0 when version $1 is newer than version $2 (both "M m p").
+is_newer() {
+  local a b
+  read -r -a a <<<"$1"
+  read -r -a b <<<"$2"
+  local i
+  for i in 0 1 2; do
+    if ((a[i] != b[i])); then
+      ((a[i] > b[i]))
+      return
+    fi
+  done
+  return 1
+}
+
+# --- Preconditions -----------------------------------------------------------
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git repository"
+cd "$repo_root"
+
+git_dir="$(git rev-parse --git-dir)"
+for marker in MERGE_HEAD REBASE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+  [[ ! -e "$git_dir/$marker" ]] || die "a merge, rebase, cherry-pick or revert is in progress; finish or abort it first"
+done
+
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  git status --short --untracked-files=no >&2
+  die "the working tree has uncommitted changes; commit or stash them first"
+fi
+
+if ! $dry_run; then
+  command -v gh >/dev/null || die "the gh CLI is required (https://cli.github.com)"
+  gh auth status >/dev/null 2>&1 || die "gh is not authenticated; run: gh auth login"
+fi
+
+start_branch="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)"
+
+echo "Fetching ${REMOTE}..."
+git fetch --quiet --prune --tags "$REMOTE" "$DEV" "$MAIN"
+
+remote_dev="$(git rev-parse --verify --quiet "refs/remotes/$REMOTE/$DEV")" || die "$REMOTE/$DEV not found"
+remote_main="$(git rev-parse --verify --quiet "refs/remotes/$REMOTE/$MAIN")" || die "$REMOTE/$MAIN not found"
+
+# Local branches may lag their remote (they get fast-forwarded below), but
+# must not hold commits that were never pushed: those would either be left
+# out of the release or pushed without review.
+for branch in "$DEV" "$MAIN"; do
+  if git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
+    unpushed="$(git rev-list --count "refs/remotes/$REMOTE/$branch..refs/heads/$branch")"
+    [[ "$unpushed" -eq 0 ]] ||
+      die "local $branch has $unpushed commit(s) not on $REMOTE/$branch; push or drop them first"
+  fi
+done
+
+# Fast-forward only: main must not have anything dev lacks.
+if ! git merge-base --is-ancestor "$remote_main" "$remote_dev"; then
+  ahead="$(git rev-list --count "$remote_dev..$remote_main")"
+  die "$REMOTE/$MAIN has $ahead commit(s) that $REMOTE/$DEV doesn't; merge $MAIN into $DEV first"
+fi
+
+# --- Next version ------------------------------------------------------------
+
+latest=""
+latest_tag=""
+while read -r _ ref; do
+  tag="${ref#refs/tags/}"
+  version="$(parse_version "$tag")" || continue
+  if [[ -z "$latest" ]] || is_newer "$version" "$latest"; then
+    latest="$version"
+    latest_tag="$tag"
+  fi
+done < <(git ls-remote --tags --refs "$REMOTE")
+
+read -r major minor patch <<<"${latest:-0 0 0}"
+if [[ -n "$bump" ]]; then
+  case "$bump" in
+    major) next="$((major + 1)) 0 0" ;;
+    minor) next="$major $((minor + 1)) 0" ;;
+    patch) next="$major $minor $((patch + 1))" ;;
+  esac
+else
+  next="$(parse_version "$requested")" || die "\"$requested\" is not a version like 1.2.3"
+  if [[ -n "$latest" ]] && ! is_newer "$next" "$latest"; then
+    die "v${next// /.} is not newer than the latest tag $latest_tag"
+  fi
+fi
+tag="v${next// /.}"
+
+git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null && die "tag $tag already exists locally"
+
+existing="$(git tag --points-at "$remote_dev" | grep -E "$SEMVER" || true)"
+[[ -z "$existing" ]] || die "$REMOTE/$DEV ($(git rev-parse --short "$remote_dev")) is already released as $(echo "$existing" | tr '\n' ' ')"
+
+# --- Plan --------------------------------------------------------------------
+
+commits="$(git rev-list --count "$remote_main..$remote_dev")"
+echo
+echo "  ${latest_tag:-(no tags)} → $tag"
+echo "  $MAIN $(git rev-parse --short "$remote_main") → $(git rev-parse --short "$remote_dev") ($commits new commit(s) from $DEV)"
+if [[ "$commits" -gt 0 ]]; then
+  git log --oneline --no-decorate "$remote_main..$remote_dev" | sed 's/^/    /'
+fi
+echo
+
+if $dry_run; then
+  echo "Dry run: nothing changed."
+  exit 0
+fi
+
+if ! $assume_yes; then
+  [[ -t 0 ]] || die "not a TTY; pass --yes to release without a prompt"
+  read -r -p "Release $tag? [y/N] " answer
+  [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]] || {
+    echo "Aborted."
+    exit 0
+  }
+fi
+
+# --- Release -----------------------------------------------------------------
+
+# From here on, put the user back on their branch however the script ends.
+restore_branch() {
+  local current
+  current="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)"
+  if [[ "$current" != "$start_branch" ]]; then
+    git checkout --quiet "$start_branch" || echo "release: could not switch back to $start_branch" >&2
+  fi
+}
+trap restore_branch EXIT
+
+# Bring both local branches to the release commit: dev to origin/dev, main
+# fast-forwarded onto it. `git checkout -B` would discard local commits, but
+# those were ruled out above.
+for branch in "$DEV" "$MAIN"; do
+  git checkout --quiet -B "$branch" "refs/remotes/$REMOTE/$branch"
+  git branch --quiet --set-upstream-to="$REMOTE/$branch" "$branch"
+done
+git merge --quiet --ff-only "$remote_dev"
+
+git tag --annotate "$tag" --message "$tag" "$remote_dev"
+
+# One atomic push: either the tag and both branches land, or none do.
+git push --atomic "$REMOTE" "refs/tags/$tag" "$MAIN" "$DEV"
+
+gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+
+echo
+echo "Released $tag: $MAIN and $DEV are both at $(git rev-parse --short "$remote_dev")."
