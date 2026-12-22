@@ -2,8 +2,10 @@
 #
 # Manual release: fast-forwards `main` to `dev`, tags that commit `vX.Y.Z`,
 # pushes the tag, `main` and `dev` together, then creates a GitHub release
-# for the tag. Afterwards `main` and `dev` point at the same commit, so they
-# have no code difference and the tag is reachable from both.
+# for the tag. If `main` has commits `dev` lacks, they're merged into `dev`
+# first (stopping on a conflict). Afterwards `main` and `dev` point at the
+# same commit, so they have no code difference and the tag is reachable
+# from both.
 #
 # The tag is pushed in the same (atomic) push as `main`, so release.yml sees
 # the commit is already tagged and skips its automatic patch bump.
@@ -136,10 +138,14 @@ for branch in "$DEV" "$MAIN"; do
   fi
 done
 
-# Fast-forward only: main must not have anything dev lacks.
+# main is fast-forwarded to dev, so anything on main that dev lacks is
+# merged into dev first. Check now, without touching the working tree, that
+# the merge would be clean.
+main_only=0
 if ! git merge-base --is-ancestor "$remote_main" "$remote_dev"; then
-  ahead="$(git rev-list --count "$remote_dev..$remote_main")"
-  die "$REMOTE/$MAIN has $ahead commit(s) that $REMOTE/$DEV doesn't; merge $MAIN into $DEV first"
+  main_only="$(git rev-list --count "$remote_dev..$remote_main")"
+  git merge-tree --write-tree --quiet "$remote_dev" "$remote_main" >/dev/null ||
+    die "$REMOTE/$MAIN has $main_only commit(s) that $REMOTE/$DEV doesn't, and merging them into $DEV conflicts; merge $MAIN into $DEV by hand first"
 fi
 
 # --- Next version ------------------------------------------------------------
@@ -172,15 +178,24 @@ tag="v${next// /.}"
 
 git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null && die "tag $tag already exists locally"
 
-existing="$(git tag --points-at "$remote_dev" | grep -E "$SEMVER" || true)"
-[[ -z "$existing" ]] || die "$REMOTE/$DEV ($(git rev-parse --short "$remote_dev")) is already released as $(echo "$existing" | tr '\n' ' ')"
+# With a merge pending, the release commit is new and can't be tagged yet.
+if [[ "$main_only" -eq 0 ]]; then
+  existing="$(git tag --points-at "$remote_dev" | grep -E "$SEMVER" || true)"
+  [[ -z "$existing" ]] || die "$REMOTE/$DEV ($(git rev-parse --short "$remote_dev")) is already released as $(echo "$existing" | tr '\n' ' ')"
+fi
 
 # --- Plan --------------------------------------------------------------------
 
 commits="$(git rev-list --count "$remote_main..$remote_dev")"
 echo
 echo "  ${latest_tag:-(no tags)} → $tag"
-echo "  $MAIN $(git rev-parse --short "$remote_main") → $(git rev-parse --short "$remote_dev") ($commits new commit(s) from $DEV)"
+if [[ "$main_only" -gt 0 ]]; then
+  echo "  merge $main_only commit(s) from $MAIN into $DEV first:"
+  git log --oneline --no-decorate "$remote_dev..$remote_main" | sed 's/^/    /'
+  echo "  $MAIN $(git rev-parse --short "$remote_main") → that merge commit ($commits new commit(s) from $DEV)"
+else
+  echo "  $MAIN $(git rev-parse --short "$remote_main") → $(git rev-parse --short "$remote_dev") ($commits new commit(s) from $DEV)"
+fi
 if [[ "$commits" -gt 0 ]]; then
   git log --oneline --no-decorate "$remote_main..$remote_dev" | sed 's/^/    /'
 fi
@@ -212,21 +227,36 @@ restore_branch() {
 }
 trap restore_branch EXIT
 
-# Bring both local branches to the release commit: dev to origin/dev, main
-# fast-forwarded onto it. `git checkout -B` would discard local commits, but
-# those were ruled out above.
-for branch in "$DEV" "$MAIN"; do
-  git checkout --quiet -B "$branch" "refs/remotes/$REMOTE/$branch"
-  git branch --quiet --set-upstream-to="$REMOTE/$branch" "$branch"
-done
-git merge --quiet --ff-only "$remote_dev"
+# Bring both local branches to the release commit: dev to origin/dev (plus
+# the merge of main, if needed), main fast-forwarded onto it. `git checkout
+# -B` would discard local commits, but those were ruled out above.
+git checkout --quiet -B "$DEV" "refs/remotes/$REMOTE/$DEV"
+git branch --quiet --set-upstream-to="$REMOTE/$DEV" "$DEV"
+if [[ "$main_only" -gt 0 ]]; then
+  if ! git merge --quiet --no-ff --no-edit -m "chore(release): merge $MAIN into $DEV" "$remote_main"; then
+    git merge --abort || true
+    die "merging $MAIN into $DEV failed; nothing was pushed"
+  fi
+fi
+release_commit="$(git rev-parse HEAD)"
 
-git tag --annotate "$tag" --message "$tag" "$remote_dev"
+git checkout --quiet -B "$MAIN" "refs/remotes/$REMOTE/$MAIN"
+git branch --quiet --set-upstream-to="$REMOTE/$MAIN" "$MAIN"
+git merge --quiet --ff-only "$release_commit"
+
+git tag --annotate "$tag" --message "$tag" "$release_commit"
 
 # One atomic push: either the tag and both branches land, or none do.
-git push --atomic "$REMOTE" "refs/tags/$tag" "$MAIN" "$DEV"
+if ! git push --atomic "$REMOTE" "refs/tags/$tag" "$MAIN" "$DEV"; then
+  # Undo the local tag and merge so a rerun starts clean (main is checked
+  # out, so dev can be reset with `git branch -f`).
+  git tag --delete "$tag" >/dev/null
+  git branch --quiet --force "$DEV" "refs/remotes/$REMOTE/$DEV"
+  git reset --quiet --hard "refs/remotes/$REMOTE/$MAIN"
+  die "push failed; nothing was released"
+fi
 
 gh release create "$tag" --verify-tag --title "$tag" --generate-notes
 
 echo
-echo "Released $tag: $MAIN and $DEV are both at $(git rev-parse --short "$remote_dev")."
+echo "Released $tag: $MAIN and $DEV are both at $(git rev-parse --short "$release_commit")."
