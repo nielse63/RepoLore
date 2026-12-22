@@ -1,18 +1,12 @@
 import { AreaDependencyDiagram } from "@/components/lore-shell/AreaDependencyDiagram";
-import { AreaRelationshipsTable } from "@/components/lore-shell/AreaRelationshipsTable";
-import { GapsList } from "@/components/lore-shell/GapsList";
+import { SelectedAreaInspector } from "@/components/lore-shell/AreaInspector";
+import { AreaInventory } from "@/components/lore-shell/AreaInventory";
 import { LoreStatusLine } from "@/components/lore-shell/LoreStatusLine";
-import { MAJOR_AREAS_PAGE_SIZE } from "@/components/lore-shell/major-areas-page-size";
 import { PaginatedList } from "@/components/lore-shell/PaginatedList";
-import { Badge } from "@/components/ui/Badge";
-import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { CertaintyBadge } from "@/components/ui/CertaintyBadge";
-import { IconTile } from "@/components/ui/IconTile";
 import { SourceLink } from "@/components/ui/SourceLink";
-import { formatPath } from "@/lib/format-path";
-import { listItemKey } from "@/lib/list-item-key";
 import { deriveProductionAreaDiagramLayout } from "@/lore/area-diagram-layout";
-import { deriveAreaRelationships } from "@/lore/area-relationships";
+import { noMapMessage } from "@/lore/area-inspection";
 import {
   majorAreasOf,
   majorAreasOrderNote,
@@ -20,48 +14,58 @@ import {
 } from "@/lore/major-areas";
 import { countEvidence, type Lore, type SourceLocation } from "@/lore/model";
 import startCase from "lodash.startcase";
-import { Compass, GapHorizontal, Layers, Link2, TestTube2 } from "lucide-react";
 
 export interface ArchitectureContentProps {
   lore: Lore;
   repo: string;
   sourceUrl?: (location: SourceLocation) => string;
-  areaUrl?: (location: SourceLocation) => string;
 }
 
 /**
- * Real Architecture view (ADR-0008): Major Areas, the direct relationships
- * between them (derived from data `derive-views.ts` already computes — no
- * new analyzer capability), and Entry Points, grouped per detected project.
- * Deliberately no infrastructure/data-store detection, expanded framework
- * detection, or "architectural boundaries" narrative claims — see the ADR
- * for why each was rejected for this version. The area-to-area relationship
- * diagram is a later, narrowly scoped exception to that ADR's "no diagram"
- * decision — see ADR-0009, amended by ADR-0016 to render client-side with
- * react-flow for pan/zoom navigation only.
+ * Real Architecture view (ADR-0008), map first (GitHub issue #86): the area
+ * map, then the "Explore an area" inventory, whose rows open the same area
+ * inspector a map node does, then the full Entry Points list the Overview
+ * links to and Test Relationships. The connection table this page used to
+ * carry is gone: the inspector's Imports/Imported by lists cover every
+ * edge. Gaps live in the Analysis dialog, and languages/frameworks in its
+ * evidence sources. Deliberately no infrastructure/data-store detection,
+ * expanded framework detection, or "architectural boundaries" narrative
+ * claims — see the ADR for why each was rejected for this version. The
+ * map is a narrowly scoped exception to that ADR's "no diagram" decision —
+ * see ADR-0009, amended by ADR-0016 and GitHub issue #79.
  */
 export function ArchitectureContent({
   lore,
   repo,
   sourceUrl,
-  areaUrl = sourceUrl,
 }: ArchitectureContentProps) {
-  const areaRelationships = deriveAreaRelationships(lore.structuralAreas);
+  const { owner } = lore.snapshot.repository;
+  const { commitSha } = lore.snapshot;
   const majorAreas = majorAreasOf(lore.structuralAreas);
-  const diagramLayout = deriveProductionAreaDiagramLayout(
-    majorAreas,
-    lore.relationships
-  );
+  const rankedAreas = rankMajorAreas(majorAreas);
+  const hasMap =
+    deriveProductionAreaDiagramLayout(majorAreas, lore.relationships) !== null;
   const evidenceCount = countEvidence(lore);
+  // A single-project repo's name falls back to the internal extraction
+  // directory ("source") when `package.json` has none, so project names
+  // only label rows when there's more than one project to distinguish.
+  const projectNames =
+    lore.projects.length > 1
+      ? Object.fromEntries(lore.projects.map((p) => [p.id, p.name]))
+      : undefined;
 
   return (
     <div className="flex max-w-4xl flex-col gap-10">
       <div>
-        <h1 className="font-serif text-4xl font-semibold text-foreground">
+        <p className="text-2xs font-medium uppercase tracking-widest text-primary">
           Architecture
+        </p>
+        <h1 className="mt-1.5 font-serif text-4xl font-semibold text-foreground">
+          Follow the connections.
         </h1>
         <p className="mt-2 text-base text-muted">
-          How the major parts of this repository work together.
+          Explore how this repository&apos;s areas import one another. Select an
+          area to see its role, imports, importers, and supporting evidence.
         </p>
         <LoreStatusLine />
         <details className="mt-4 border-t border-border pt-3 text-sm text-muted">
@@ -70,8 +74,8 @@ export function ArchitectureContent({
           </summary>
           <p className="mt-3">
             This view shows the repository&apos;s major structural areas, how
-            they directly depend on one another, and its probable entry points,
-            as analyzed on the default branch.
+            they directly import one another, and its probable entry points, as
+            analyzed on the default branch.
           </p>
           <p className="mt-2">
             It reflects only what the analyzer directly detected — it does not
@@ -88,163 +92,61 @@ export function ArchitectureContent({
         </details>
       </div>
 
-      {lore.projects.map((project) => {
-        const projectAreas = rankMajorAreas(
-          majorAreas.filter((area) => area.projectId === project.id)
-        );
-        // A single-project repo's `project.name` falls back to the
-        // extraction directory's basename when `package.json` has no
-        // `"name"` — always the internal literal "source"
-        // (`extract-tarball.ts`), not a name worth surfacing. The repo name
-        // is meaningful in every case; the package name only adds
-        // information when there's more than one project to distinguish.
-        const projectLabel = lore.projects.length > 1 ? project.name : repo;
-        return (
-          <section key={project.id} className="flex flex-col gap-6">
-            <h2 className="text-lg font-semibold text-foreground font-mono">
-              {projectLabel}
-            </h2>
-
-            <Card>
-              <div className="flex items-start gap-3">
-                <IconTile icon={Layers} variant="core" size="sm" />
-                <div className="min-w-0 flex-1">
-                  <CardTitle>
-                    <SourceLink
-                      location={{ filePath: project.rootPath }}
-                      sourceUrl={areaUrl}
-                    >
-                      {projectLabel}
-                    </SourceLink>
-                  </CardTitle>
-                  <CardDescription className="mt-1">
-                    {startCase(project.kind)}
-                  </CardDescription>
-                </div>
-              </div>
-              <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3 text-xs text-muted">
-                <div>
-                  <dt>Languages</dt>
-                  <dd className="mt-1 flex flex-wrap gap-1">
-                    {project.languages.length > 0 ? (
-                      project.languages.map((lang, i) => (
-                        <Badge key={listItemKey(i)}>{lang}</Badge>
-                      ))
-                    ) : (
-                      <span className="text-foreground">None detected</span>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Frameworks</dt>
-                  <dd className="mt-1 flex flex-wrap gap-1">
-                    {project.frameworks.length > 0 ? (
-                      project.frameworks.map((fw, i) => (
-                        <Badge key={listItemKey(i)}>{fw}</Badge>
-                      ))
-                    ) : (
-                      <span className="text-foreground">None detected</span>
-                    )}
-                  </dd>
-                </div>
-              </dl>
-            </Card>
-
-            <div>
-              <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
-                <Layers className="h-4 w-4" aria-hidden="true" /> Major Areas
-              </h3>
-              {projectAreas.length > 1 && (
-                <p className="-mt-1 mb-3 text-sm text-muted">
-                  {majorAreasOrderNote(projectAreas)}
-                </p>
-              )}
-              <PaginatedList
-                items={projectAreas.map((area) => (
-                  <li
-                    key={area.id}
-                    className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <SourceLink location={area.location} sourceUrl={areaUrl}>
-                        {formatPath(area.name)}
-                      </SourceLink>
-                      <p className="mt-1 text-sm text-muted">
-                        {area.responsibility ?? area.rationale}
-                      </p>
-                    </div>
-                    <dl className="flex shrink-0 flex-wrap gap-x-6 gap-y-2 text-xs text-muted">
-                      <div>
-                        <dt>Entry points</dt>
-                        <dd className="mt-0.5 text-sm font-medium text-foreground">
-                          {area.entryPointIds.length}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Depends on</dt>
-                        <dd className="mt-0.5 text-sm font-medium text-foreground">
-                          {area.directDependencyIds.length}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Imported By</dt>
-                        <dd className="mt-0.5 text-sm font-medium text-foreground">
-                          {area.directDependentIds.length}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Evidence</dt>
-                        <dd className="mt-0.5 text-sm font-medium text-foreground">
-                          {area.evidence.length}
-                        </dd>
-                      </div>
-                    </dl>
-                  </li>
-                ))}
-                pageSize={MAJOR_AREAS_PAGE_SIZE}
-                storageKey={`major-areas-page:${lore.snapshot.repository.owner}/${repo}:architecture:${project.id}`}
-                emptyState={
-                  <li className="px-6 py-4 text-sm text-muted">
-                    No structural areas detected for this project.
-                  </li>
-                }
-              />
-            </div>
-          </section>
-        );
-      })}
-      {lore.projects.length === 0 && (
-        <p className="text-sm text-muted">
-          No projects were detected for this repository.
-        </p>
-      )}
-
-      <section id="component-connections">
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-          <Link2 className="h-4 w-4" aria-hidden="true" /> Component Connections
+      <section id="repository-map">
+        <h2 className="mb-3 font-serif text-2xl text-foreground">
+          Repository map
         </h2>
-        {diagramLayout && (
-          <Card className="mb-4">
-            <AreaDependencyDiagram
+        {hasMap ? (
+          <AreaDependencyDiagram
+            areas={majorAreas}
+            relationships={lore.relationships}
+            owner={owner}
+            repo={repo}
+            commitSha={commitSha}
+          />
+        ) : (
+          <>
+            <p className="text-sm text-muted">{noMapMessage(majorAreas)}</p>
+            <SelectedAreaInspector
               areas={majorAreas}
               relationships={lore.relationships}
-              owner={lore.snapshot.repository.owner}
+              owner={owner}
               repo={repo}
-              commitSha={lore.snapshot.commitSha}
+              commitSha={commitSha}
             />
-          </Card>
+          </>
         )}
-        <AreaRelationshipsTable
-          relationships={areaRelationships}
-          areaUrl={areaUrl}
-          storageKey={`area-relationships-page:${lore.snapshot.repository.owner}/${repo}:architecture`}
+      </section>
+
+      <section id="explore-areas">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="font-serif text-2xl text-foreground">
+            Explore an area
+          </h2>
+          <span className="text-xs text-muted">
+            Role labels are inferred from file conventions
+          </span>
+        </div>
+        {rankedAreas.length > 1 && (
+          <p className="mb-3 text-sm text-muted">
+            {majorAreasOrderNote(rankedAreas)}{" "}
+            {/* The inspector's lists are production-only (GitHub issue #86
+                integrity review), so its numbers can be lower. */}
+            Row counts include imports from test and root-level files; an
+            area&apos;s inspector lists imports between production files only.
+          </p>
+        )}
+        <AreaInventory
+          areas={rankedAreas}
+          projectNames={projectNames}
+          storageKey={`major-areas-page:${owner}/${repo}:architecture`}
         />
       </section>
 
       {!!lore.entryPoints.length && (
         <section id="entry-points">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-            <Compass className="h-4 w-4" aria-hidden="true" /> Entry Points
+          <h2 className="mb-3 font-serif text-2xl text-foreground">
+            Entry Points
           </h2>
           <PaginatedList
             items={lore.entryPoints.map((ep) => (
@@ -266,22 +168,9 @@ export function ArchitectureContent({
         </section>
       )}
 
-      {!!lore.gaps.length && (
-        <section id="gaps">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-            <GapHorizontal className="h-4 w-4" aria-hidden="true" /> Gaps
-          </h2>
-          <GapsList
-            gaps={lore.gaps}
-            storageKey={`gaps-page:${lore.snapshot.repository.owner}/${lore.snapshot.repository.name}:architecture`}
-          />
-        </section>
-      )}
-
       <section id="test-relationships">
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
-          <TestTube2 className="h-4 w-4" aria-hidden="true" /> Test
-          Relationships
+        <h2 className="mb-3 font-serif text-2xl text-foreground">
+          Test Relationships
         </h2>
         <PaginatedList
           items={lore.testRelationships.map((tr) => (

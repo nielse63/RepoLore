@@ -14,6 +14,7 @@ import { isAnalysisStale } from "@/helpers";
 import { listItemKey } from "@/lib/list-item-key";
 import { deriveProductionAreaDiagramLayout } from "@/lore/area-diagram-layout";
 import { type AtAGlancePart, buildAtAGlance } from "@/lore/at-a-glance";
+import { noMapMessage } from "@/lore/area-inspection";
 import { majorAreasOf } from "@/lore/major-areas";
 import type { Lore, SourceLocation } from "@/lore/model";
 import {
@@ -159,9 +160,7 @@ export function OverviewContent({ lore }: { lore: Lore }) {
             commitSha={commitSha}
           />
         ) : (
-          <p className="text-sm text-muted">
-            Not enough connected areas were detected to draw a map.
-          </p>
+          <p className="text-sm text-muted">{noMapMessage(majorAreas)}</p>
         )}
         {majorAreas.length > 0 && (
           <details className="mt-3 text-xs text-muted">

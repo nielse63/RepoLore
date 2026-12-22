@@ -332,12 +332,18 @@ test.describe("Architecture page", () => {
       "true"
     );
 
+    // Escape from inside the inspector closes it and returns focus to the
+    // node that opened it.
+    await inspector(page)
+      .getByRole("button", { name: "Close inspector" })
+      .focus();
     await page.keyboard.press("Escape");
     await expect(areaNode(page, "/src")).toHaveAttribute(
       "aria-pressed",
       "false"
     );
     await expect(inspector(page)).toHaveCount(0);
+    await expect(areaNode(page, "/src")).toBeFocused();
   });
 
   test("Expand map gives the map more room and keeps the selection", async ({
@@ -723,11 +729,11 @@ test.describe("above the default subset and the size ceiling", () => {
       )
     ).toBeVisible();
     await expect(
-      diagram.getByRole("link", { name: "Component Connections" })
-    ).toHaveAttribute(
-      "href",
-      `${manyAreasUrl}/architecture#component-connections`
-    );
+      diagram.getByRole("link", { name: "Explore an area" })
+    ).toHaveAttribute("href", `${manyAreasUrl}/architecture#explore-areas`);
+    await expect(
+      diagram.getByRole("link", { name: "Dependencies" })
+    ).toHaveAttribute("href", `${manyAreasUrl}/dependencies`);
     await expect(
       diagram.getByText("1 area has no detected production relationships.")
     ).toBeVisible();
